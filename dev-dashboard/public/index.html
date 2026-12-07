@@ -125,9 +125,12 @@
   </section>
 
   <section data-group="protocol">
-    <h2>deploy core</h2>
-    <small>The core is a singleton — one core hosts many markets.</small>
-    <button id="deployCoreBtn" class="primary">deploy core</button>
+    <h2>deploy stack</h2>
+    <small><code>script/DeployLocal.s.sol</code>: the core, a singleton that hosts many markets, with the exit books,
+      mock WETH / stETH / wstETH, the bundler and an activated WETH/wstETH market (#0) on the mainnet market's
+      parameters. A role-gated action is sent as the actor when it holds the role, else as the role's first holder,
+      impersonated: mostly the owner facade, the steward dashboard or the CircuitBreaker.</small>
+    <button id="deployCoreBtn" class="primary">deploy stack</button>
     <div id="coreInfo" class="kv" style="margin-top:10px"></div>
   </section>
 
@@ -153,22 +156,16 @@
       <div><label>oracle price (loan per 1 collateral)</label><input id="oraclePrice" value="2" /></div>
       <div><label>lltv (0–1)</label><input id="lltv" value="0.8" /></div>
     </div>
-    <label>min activation amount (tokens)</label><input id="minActivation" value="10" />
+    <label>supply cap (whole loan tokens, 0 for none)</label><input id="mkSupplyCap" value="0" />
+    <small>The rest of the config is the mainnet WETH/wstETH market's.</small>
     <button id="createMarketBtn" class="primary">create market</button>
     <div id="marketList" class="list" style="margin-top:10px"></div>
   </section>
 
   <section data-group="protocol">
     <h2>bundler</h2>
-    <small>Bundler3 plus the vendored general adapter and the Lido vault adapter, wired to the current core.
-      Leave the token fields empty to deploy the WETH / stETH / wstETH trio the general adapter needs — a plain
-      mock token has no <code>stETH()</code> and its constructor would revert. Create the market on these
-      addresses if you want to bundle against it.</small>
-    <div class="row">
-      <div><label>WETH (optional)</label><input id="bundlerWeth" placeholder="0x… deploys a mock if empty" /></div>
-      <div><label>wstETH (optional)</label><input id="bundlerWstEth" placeholder="0x… deploys a mock if empty" /></div>
-    </div>
-    <button id="deployBundlerBtn" class="primary">deploy bundler</button>
+    <small>Bundler3 plus the vendored general adapter and the Lido vault adapter come with the stack, over its mock
+      WETH / stETH / wstETH, the tokens of market #0.</small>
     <div id="bundlerInfo" class="kv" style="margin-top:10px"></div>
   </section>
 
@@ -195,9 +192,9 @@
     <div class="row"><input id="gOnBehalf" placeholder="0x… on behalf of (guardian; blank = signer)" /></div>
     <div class="row"><button id="flagBtn">flag</button><button id="unflagBtn">unflag</button></div>
     <div class="row"><button id="suspectBtn">suspect</button><button id="unsuspectBtn">unsuspect</button></div>
-    <div class="row"><button id="banBtn">ban</button><button id="unbanBtn">unban</button></div>
-    <small>flag reaching quorum latches a ban; ban is a direct hard-stop. flag/suspect submit the last-scanned block (latest−1 + its real hash) as proof-of-scan.</small>
-    <h2 style="margin-top:14px; text-transform:none; letter-spacing:0">committee <small>(project-wide, shared by all markets)</small></h2>
+    <div class="row"><button id="banBtn">ban</button><button id="unbanBtn">unban</button><button id="heartbeatBtn">heartbeat</button></div>
+    <small>heartbeat: every guardian reports the latest block, which collateral activation waits for. flag reaching quorum latches a ban; ban is a direct hard-stop. flag/suspect submit the last-scanned block (latest−1 + its real hash) as proof-of-scan.</small>
+    <h2 style="margin-top:14px; text-transform:none; letter-spacing:0">committee <small>(the active market's registry)</small></h2>
     <div id="gCommittee" class="kv" style="margin:6px 0 10px"></div>
     <div class="row"><div><label>guardian address</label><input id="gGuardian" placeholder="0x…" /></div><button id="addGuardianBtn">add</button><button id="removeGuardianBtn">remove</button></div>
     <div class="row"><div><label>quorum</label><input id="gQuorum" value="1" /></div><button id="setQuorumBtn">set quorum</button></div>
@@ -299,25 +296,6 @@
     <button id="setCacBtn">set activation config</button>
   </section>
 
-  <section data-group="market" style="order:8">
-    <h2>IRM curve (active market)</h2>
-    <div class="row">
-      <div><label>curveSteepness</label><input id="cvSteep" value="4e18" /></div>
-      <div><label>adjustmentSpeed</label><input id="cvAdj" value="1585489599" /></div>
-      <div><label>targetUtil</label><input id="cvTarget" value="9e17" /></div>
-    </div>
-    <div class="row">
-      <div><label>initialRate</label><input id="cvInit" value="1268391679" /></div>
-      <div><label>minRate</label><input id="cvMin" value="31709791" /></div>
-      <div><label>maxRate</label><input id="cvMax" value="63419583690" /></div>
-    </div>
-    <div class="row">
-      <div><label>maxBorrowRate (0=off)</label><input id="cvMaxBorrow" value="0" /></div>
-      <button id="setCurveBtn" class="primary">set curve params</button>
-    </div>
-    <small>adjustmentSpeed=0 freezes rate adaptation; rates are WAD per-second. supports Ne18 shorthand.</small>
-  </section>
-
   <section class="full" data-group="script">
     <h2>script — paste / edit a scenario, then run it</h2>
     <textarea id="scriptInput" spellcheck="false" placeholder='[ {"a":"deposit","amount":"1000","from":"0x…"} ]' style="width:100%;height:220px;background:#0b0f14;border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:8px;font:12px/1.5 ui-monospace,Menlo,monospace;resize:vertical"></textarea>
@@ -380,8 +358,7 @@ const ERC20 = ["function mint(address,uint256)","function balanceOf(address) vie
 const MP = "(address,address,address,address,uint256)"; // MarketParams: loan,collateral,oracle,irm(router),lltv
 const VAULT4626 = ["function deposit(uint256,address) returns (uint256)","function mint(uint256,address) returns (uint256)","function withdraw(uint256,address,address) returns (uint256)","function redeem(uint256,address,address) returns (uint256)","function fallbackExit(uint256,address,address,uint256)","function settle(uint256,address[],address,address)","function maxWithdraw(address) view returns (uint256)","function balanceOf(address) view returns (uint256)"];
 const MORPHO = ["function supply("+MP+",uint256,uint256,address,bytes) returns (uint256,uint256)","function withdraw("+MP+",uint256,uint256,address,address) returns (uint256,uint256)","function supplyCollateral("+MP+",uint256,address,bytes)","function borrow("+MP+",uint256,uint256,address,address) returns (uint256,uint256)","function repay("+MP+",uint256,uint256,address,bytes) returns (uint256,uint256)","function withdrawCollateral("+MP+",uint256,address,address)","function liquidate("+MP+",address,uint256,uint256,bytes) returns (uint256,uint256)","function position(bytes32,address) view returns (uint256 supplyShares, uint128 borrowShares, uint128 collateral)"];
-const CTLCFG = ["function setSupplyCap(uint256)","function setSettlementConfig((uint16,uint96,uint96,uint16))","function setCollateralActivationConfig((uint40,uint40,uint128,uint128,uint40,uint128,uint40,uint40,uint40))","function grantInstantActivation(address)","function revokeInstantActivation(address)","function setSettlementLtv(uint256)"];
-const ADAPTIVE = ["function setMarketCurveParams("+MP+",(int256,int256,int256,int256,int256,int256,uint256))"];
+const CTLCFG = ["function setSupplyCap(uint256)","function setSettlementConfig((uint16,uint96,uint96,uint16))","function setCollateralActivationConfig((uint40,uint40,uint128,uint128,uint40,uint128,uint40,uint40,uint40))","function setInstantActivation(address,bool)","function setSettlementLtv(uint256)"];
 const IRMVIEW = ["function borrowRateView("+MP+",(uint128,uint128,uint128,uint128,uint128,uint128)) view returns (uint256)"];
 const POSITION = ["function positionOf(address) view returns (tuple(uint256 active,uint256 activating,uint256 dust,uint256 unlockTime,uint256 flagCount,bool banned,uint256 debtAssets,uint256 settlementLtv,bool isNextToSettle,uint256 slice))"];
 const VAULTBAL = ["function balanceOf(address) view returns (uint256)","function convertToAssets(uint256) view returns (uint256)"];
@@ -390,34 +367,43 @@ const VAULTBAL = ["function balanceOf(address) view returns (uint256)","function
 // instead of raw bytes like 0x4c3de575. Regenerate from the forge artifacts after changing errors:
 //   forge build && node dev-dashboard/tools/gen-error-abi.js
 const PROTOCOL_ERRORS = [
-  "error Abdicated()",
-  "error AbsoluteCapExceeded()",
-  "error AbsoluteCapNotDecreasing()",
-  "error AbsoluteCapNotIncreasing()",
   "error AccessControlBadConfirmation()",
   "error AccessControlUnauthorizedAccount(address account, bytes32 neededRole)",
+  "error AccountIsDelegate()",
+  "error ActivatingCollateralLocked(uint256 activating, uint256 lockDeadline)",
+  "error AdapterAddress()",
   "error AddressBanned()",
   "error AddressEmptyCode(address target)",
+  "error AdminZero()",
+  "error AdminZeroAddress()",
+  "error AgentCannotBeDeployer()",
+  "error AgentCannotBeExecutor()",
+  "error AllowanceExpired(uint256 deadline)",
+  "error AlreadyDeployed()",
   "error AlreadyGuardian()",
-  "error ApproveReturnedFalse()",
-  "error ApproveReverted()",
-  "error AssetsOutBelowMin()",
-  "error AuthorizationMustGrant()",
-  "error AutomaticallyTimelocked()",
+  "error AlreadyInitiated()",
+  "error AssetMismatch(address asset, address loanToken)",
+  "error AssetsOutMismatch(uint256 expected, uint256 actual)",
   "error BadQuorum()",
   "error BlockInTheFuture()",
-  "error BorrowBelowDustMarketMinimum(uint256 minimum, uint256 attempted)",
-  "error CallerNotAuthorizer()",
-  "error CannotReceiveAssets()",
-  "error CannotReceiveShares()",
-  "error CannotSendAssets()",
-  "error CannotSendShares()",
-  "error CastOverflow()",
+  "error BorrowShareRateExceeded()",
+  "error BurnBelowMinimum(uint256 sharesBurned, uint256 minSharesBurned)",
+  "error BuyAmountTooLow()",
+  "error CTokenIsCETH()",
+  "error CircuitBreakerNotContract(address circuitBreaker)",
+  "error CircuitBreakerZeroAddress()",
+  "error ConfigBroken()",
+  "error ControllerGuardianMismatch(address expected, address actual)",
   "error ControllerMarketMismatch()",
-  "error DataAlreadyPending()",
-  "error DataNotTimelocked()",
+  "error CoreNotContract(address core)",
   "error DeadlineInPast()",
   "error DeadlineTooFar()",
+  "error DelegateIsGuardian()",
+  "error DepositFailed()",
+  "error DepositTooSmall(uint256 assets, uint256 minDepositAmount)",
+  "error DuplicateEmergencyRoleRecipient()",
+  "error DuplicateGuardian(address guardian)",
+  "error DustNotResolved(uint256 dust, uint256 assets, uint256 minActivationAmount)",
   "error ERC1155InsufficientBalance(address sender, uint256 balance, uint256 needed, uint256 tokenId)",
   "error ERC1155InvalidApprover(address approver)",
   "error ERC1155InvalidArrayLength(uint256 idsLength, uint256 valuesLength)",
@@ -440,6 +426,8 @@ const PROTOCOL_ERRORS = [
   "error ERC4626ExceededMaxMint(address receiver, uint256 shares, uint256 max)",
   "error ERC4626ExceededMaxRedeem(address owner, uint256 shares, uint256 max)",
   "error ERC4626ExceededMaxWithdraw(address owner, uint256 assets, uint256 max)",
+  "error ERC4626WrapperAssetMismatch(address expected, address actual)",
+  "error ERC4626WrapperControllerMismatch(address expected, address actual)",
   "error ERC721IncorrectOwner(address sender, uint256 tokenId, address owner)",
   "error ERC721InsufficientApproval(address operator, uint256 tokenId)",
   "error ERC721InvalidApprover(address approver)",
@@ -449,113 +437,205 @@ const PROTOCOL_ERRORS = [
   "error ERC721InvalidSender(address sender)",
   "error ERC721NonexistentToken(uint256 tokenId)",
   "error EmptyBorrowers()",
+  "error EmptyBundle()",
   "error EmptyHeap()",
+  "error EnforcedPause()",
   "error EthSenderNotWeth()",
   "error EtherTransferFailed()",
   "error ExceededBalance(address owner, uint256 shares, uint256 balance)",
+  "error ExcessiveInvalidation()",
+  "error ExecutorCannotBeDeployer()",
+  "error ExitBelowMinimum(uint256 exitAssets, uint256 minExitAssets)",
+  "error ExitBookPauserCannotBeAgent()",
+  "error ExitBookPauserCannotBeDeployer()",
+  "error ExitBookPauserCannotBeExecutor()",
+  "error FactoryNotRegistered(address factory)",
   "error FailedCall()",
   "error FailedDeployment()",
-  "error FeeInvariantBroken()",
+  "error FallOverDelayExceedsMaxPriceBelowAnchor(uint256 fallOverDelay, uint256 maxPriceBelowAnchor)",
   "error FeeRecipientRequired()",
   "error FeeTooHigh()",
+  "error FillBelowMinimum(uint256 requested, uint256 minimum)",
+  "error FillExceedsRemaining(uint256 requested, uint256 remaining)",
+  "error GuardianCountMismatch(uint256 expected, uint256 actual)",
+  "error GuardianQuorumMismatch(uint256 expected, uint256 actual)",
+  "error GuardianSuspectWindowMismatch(uint256 expected, uint256 actual)",
+  "error HeartbeatExpired()",
+  "error HeartbeatIntervalAboveMax()",
+  "error HeartbeatIntervalBelowMin()",
   "error HeartbeatTimestampRegressed()",
+  "error InactiveCollateralNotCleared(uint256 requested, uint256 inactive)",
+  "error IncompatibleDependency(bytes32 field, address expected, address actual)",
+  "error IncorrectReenterHash()",
   "error IndexOutOfBounds()",
   "error InsufficientActiveCollateral()",
+  "error InsufficientAllowance(uint256 amount)",
   "error InsufficientBacking()",
   "error InsufficientBalance(uint256 balance, uint256 needed)",
   "error InsufficientCollateralOut()",
   "error InvalidActivationDelays()",
+  "error InvalidAugustus()",
   "error InvalidBlockHash()",
   "error InvalidInitialization()",
+  "error InvalidLltv(uint256 lltv)",
   "error InvalidMarketId()",
   "error InvalidMaxGuardiansQuorumDelay()",
+  "error InvalidMinDepositAmount()",
   "error InvalidNavPrice()",
+  "error InvalidOffset()",
   "error InvalidParams()",
-  "error InvalidSigner()",
+  "error InvalidPriceBounds(uint256 minPrice, uint256 maxPrice)",
+  "error InvalidPricingResumesAt(uint256 resumesAt)",
   "error InvalidStablePrice()",
-  "error IrmMismatch()",
-  "error LoanAssetMismatch()",
+  "error LidoLendMismatch(address component, address expected, address actual)",
+  "error MarketAlreadyExists(bytes32 marketId)",
+  "error MarketIdMismatch(bytes32 expected, bytes32 actual)",
   "error MarketIsFrozen()",
   "error MarketNotAllowed()",
   "error MarketNotCreated()",
   "error MaxActivatingLockDurationExceeded()",
   "error MaxActivationDelayExceeded()",
+  "error MaxAnchorAboveBaseNotBelowWad(uint256 maxAnchorAboveBase)",
+  "error MaxAnchorBelowBaseNotBelowWad(uint256 maxAnchorBelowBase)",
+  "error MaxAnchorContinuousFallRateExceedsWad(uint256 maxAnchorContinuousFallRate)",
+  "error MaxAnchorContinuousRiseRateExceedsWad(uint256 maxAnchorContinuousRiseRate)",
   "error MaxDelayPerStrikeExceeded()",
   "error MaxDelayPerSuspectExceeded()",
+  "error MaxGuardiansQuorumDelayExceeded()",
   "error MaxGuardiansReached()",
   "error MaxIterationsZero()",
-  "error MaxRateTooHigh()",
+  "error MaxPriceAboveAnchorIsZero()",
+  "error MaxPriceAboveAnchorNotBelowWad(uint256 maxPriceAboveAnchor)",
+  "error MaxPriceAgeIsZero()",
+  "error MaxPriceBelowAnchorIsZero()",
+  "error MaxPriceBelowAnchorNotBelowWad(uint256 maxPriceBelowAnchor)",
+  "error MaxShareBurnBelowQuote(uint256 maximum, uint256 quote)",
+  "error MinHeartbeatIntervalExceedsMax()",
+  "error MinHeartbeatIntervalZero()",
+  "error MinPauseDurationExceedsMax()",
+  "error MinPauseDurationZero()",
+  "error MissingActivationActor()",
+  "error MissingCircuitBreaker()",
+  "error MissingCode(address account)",
+  "error MissingCommittee()",
+  "error MissingExitBookPauser()",
+  "error MissingExpectedReenter()",
+  "error MissingGovernanceActor()",
+  "error MissingGuardian(address guardian)",
   "error MissingPrecompile(address)",
-  "error NoAssetsRedeemed()",
-  "error NoCode()",
-  "error NoFillableShares()",
-  "error NotAdapter()",
+  "error MissingProtocolGovernance()",
+  "error MissingRole(address target, bytes32 role, address account)",
+  "error MixedTrustedCallers(address first, address other)",
+  "error MotionAlreadyCreated(uint256 index, uint256 motionId)",
+  "error MotionInFlightWithOtherParams(uint256 motionId)",
+  "error MotionNotCreated(uint256 index)",
+  "error MotionNotEnacted(uint256 motionId)",
+  "error NavOracleDown()",
+  "error NegativePrice(int256 answer)",
+  "error NoMotionCreatedLog(uint256 motionId)",
   "error NotAdmin()",
   "error NotAuthorized()",
   "error NotAuthorizedOnMorpho()",
+  "error NotContract(address account)",
   "error NotGuardian()",
-  "error NotInAdapterRegistry()",
   "error NotInitializing()",
   "error NotMarketSteward()",
+  "error NotMember(address account)",
   "error NotOwner()",
+  "error NotRoot()",
   "error NotRouter()",
   "error NotTightened()",
+  "error NothingSettled()",
+  "error NothingToActivate()",
+  "error OracleDown()",
   "error OwnableInvalidOwner(address owner)",
   "error OwnableUnauthorizedAccount(address account)",
+  "error PausableZero()",
+  "error PauseDurationAboveMax()",
+  "error PauseDurationBelowMin()",
+  "error PauseFailed()",
   "error PauseUntilMustBeInFuture()",
   "error PausedExpected()",
-  "error PenaltyTooHigh()",
-  "error PermitDeadlineExpired()",
+  "error PinnedMotionDiffers(uint256 index, uint256 motionId, uint256 found)",
   "error PositionAccountingMismatch()",
+  "error PriceFeedCodeMismatch(address component)",
+  "error PriceFromFuture(uint256 computedAt)",
+  "error PriceOutOfBounds(uint256 currentPrice, uint256 lowerBound, uint256 upperBound)",
+  "error PriceOutOfBounds(uint256 price)",
+  "error PricingSuspended(uint256 resumesAt)",
   "error PriorityFeeTooHigh()",
+  "error ProtocolNotDeployed()",
+  "error ProxyAdminMismatch(address proxy, address expected, address actual)",
   "error ProxyIsOssified()",
   "error RampPastDeadline()",
   "error RampStartAfterEnd()",
-  "error RelativeCapAboveOne()",
-  "error RelativeCapExceeded()",
-  "error RelativeCapNotDecreasing()",
-  "error RelativeCapNotIncreasing()",
+  "error ReanchorDelayBelowMinReanchorDelay(uint256 reanchorDelay, uint256 minReanchorDelay)",
+  "error ReanchorWindowBelowMinReanchorWindow(uint256 reanchorWindow, uint256 minReanchorWindow)",
+  "error RedeemError()",
+  "error ReentrantCall()",
+  "error RegisteredControllerMismatch(bytes32 marketId, address expected, address actual)",
+  "error RepayError()",
   "error RequestClosed()",
   "error RequestExpired()",
+  "error ResealManagerZeroAddress()",
   "error ResumedExpected()",
+  "error RiseOverDelayExceedsMaxPriceAboveAnchor(uint256 riseOverDelay, uint256 maxPriceAboveAnchor)",
+  "error RoleAdminMismatch(address target, bytes32 role, bytes32 expected, bytes32 actual)",
+  "error RoleMemberCountMismatch(address target, bytes32 role, uint256 expected, uint256 actual)",
   "error SafeCastOverflowedIntDowncast(uint8 bits, int256 value)",
   "error SafeCastOverflowedIntToUint(int256 value)",
   "error SafeCastOverflowedUintDowncast(uint8 bits, uint256 value)",
   "error SafeCastOverflowedUintToInt(uint256 value)",
   "error SafeERC20FailedDecreaseAllowance(address spender, uint256 currentAllowance, uint256 requestedDecrease)",
   "error SafeERC20FailedOperation(address token)",
+  "error SafeTxHashDiffers(bytes32 computed, bytes32 safes)",
+  "error SellAmountTooHigh()",
+  "error SenderNotAdmin()",
+  "error SenderNotPauser()",
   "error SettlementBadDebt()",
   "error SettlementConfigOutOfRange()",
   "error SettlementExceedsAllowed()",
+  "error SettlementExceedsSettleableSupply()",
   "error SettlementLtvOutOfRange()",
-  "error SharePriceAboveOne()",
+  "error SetupFailed()",
+  "error ShareBurnExceedsMaximum(uint256 actual, uint256 maximum)",
+  "error ShareTokenMismatch(address shareToken, address collateralToken)",
+  "error SlippageExceeded()",
+  "error SourceDown()",
+  "error StalePrice(uint256 computedAt)",
   "error StartFeeAboveEnd()",
   "error StringsInsufficientHexLength(uint256 value, uint256 length)",
   "error StringsInvalidAddressFormat()",
   "error StringsInvalidChar()",
   "error SupplyCapExceeded(uint256 cap, uint256 attempted)",
   "error SuspectWindowTooHigh()",
-  "error TimelockNotDecreasing()",
-  "error TimelockNotExpired()",
-  "error TimelockNotIncreasing()",
   "error TimestampInTheFuture()",
-  "error TransferFromReturnedFalse()",
-  "error TransferFromReverted()",
-  "error TransferReturnedFalse()",
-  "error TransferReverted()",
+  "error TransferBlocked(address recipient)",
   "error Unauthorized()",
+  "error UnauthorizedSender()",
+  "error UnexpectedChainId(uint256 expected, uint256 actual)",
+  "error UnexpectedCircuitBreakerAdmin(address expected, address actual)",
+  "error UnexpectedOwner()",
+  "error UnexpectedPrice(uint256 currentPrice, uint256 minPrice, uint256 maxPrice)",
+  "error UnexpectedRole(address target, bytes32 role, address account)",
   "error UnknownHookEvent()",
   "error UnknownMarket(bytes32 marketId)",
+  "error UnsafeCast()",
+  "error UnsupportedChain(uint256 chainId)",
+  "error UnsupportedDecimals(uint256 loanDecimals, uint256 collateralDecimals)",
+  "error UnsupportedFeedDecimals(uint8 feedDecimals)",
   "error UnsupportedMarket()",
   "error VaultNotAllowed()",
+  "error WithdrawFailed()",
   "error WouldBreakQuorum()",
-  "error WrongAuthorizationTarget()",
-  "error ZeroAbsoluteCap()",
+  "error WrongChain(uint256 expected, uint256 actual)",
   "error ZeroAddress()",
-  "error ZeroAllocation()",
+  "error ZeroAmount()",
+  "error ZeroAssets()",
   "error ZeroBorrowAssets()",
   "error ZeroCollateralToken()",
   "error ZeroController()",
+  "error ZeroCoreSupplySharesMinted(uint256 assets)",
   "error ZeroLidoLend()",
   "error ZeroLoanToken()",
   "error ZeroMaxDelayInflow()",
@@ -565,9 +645,11 @@ const PROTOCOL_ERRORS = [
   "error ZeroMorpho()",
   "error ZeroMorphoSupplyShares()",
   "error ZeroPauseDuration()",
-  "error ZeroPricePerShare()",
+  "error ZeroPrice()",
   "error ZeroRecipient()",
   "error ZeroShares()",
+  "error ZeroSharesMinted(uint256 assets)",
+  "error ZeroSteward()",
   "error ZeroVault()"
 ];
 const ERR_IFACE = new E.Interface(PROTOCOL_ERRORS);
@@ -595,6 +677,7 @@ const GUARDIAN = [
   "function ban(bytes32,address)","function unban(bytes32,address)",
   "function addGuardian(address)","function removeGuardian(address)","function setDelegate(address)","function setQuorum(uint256)","function setSuspectWindow(uint256)",
   "function getOpinion(bytes32,address) view returns (bool banned, uint256 strikeCount, uint256 suspectCount, uint256 suspectExpiryTimestamp, uint256 quorumFrontierTimestamp)",
+  "function heartbeat(address,(bytes32,uint40,uint40),bytes)",
   "function getQuorum() view returns (uint256)","function getSuspectWindow() view returns (uint256)","function getGuardians() view returns (address[] guardians, address[] delegates)","function getDelegate(address) view returns (address)"
 ];
 
@@ -642,8 +725,8 @@ async function refreshStatus(){
     const s = await api("/api/node/status");
     $("nodeDot").className = "dot"+(s.running?" on":"");
     $("nodeMode").textContent = s.running? s.mode : "stopped";
-    if (s.accounts && !accounts.length){ accounts=s.accounts; $("signer").innerHTML=accounts.map((a,i)=>`<option value="${a.key}">#${i} ${a.address}</option>`).join(""); }
-    if (s.rpc) $("rpc").value = s.rpc;
+    if (s.accounts && !accounts.length){ accounts=s.accounts; $("signer").innerHTML=accounts.map((a,i)=>`<option value="${a.key}">#${i} ${a.role} ${a.address}</option>`).join(""); }
+    if (s.running && s.rpc) $("rpc").value = s.rpc; // keep an rpc typed for your own anvil when the server runs none
     core = s.state?.core || null; guardianSignals = s.state?.guardianSignals || null; tokens = s.state?.tokens || []; markets = s.state?.markets || []; bundler = s.state?.bundler || null;
     recording = s.history || []; archive = s.archive || []; renderHistory();
     $("nodeInfo").innerHTML = kv({ mode:s.mode||"—", rpc:s.rpc||"—", fork:s.forkUrl||"—" });
@@ -654,7 +737,7 @@ async function refreshStatus(){
 
 function renderMktAddrs(){ const m=activeMarket(); if(!m){ $("mktAddrs").innerHTML=""; return; } $("mktAddrs").innerHTML=kv({ marketId:m.marketId, core:m.core, vault:m.vault, controller:m.controller, oracle:m.oracle, irm:m.irm, adaptive:m.adaptive, guardianSignals:m.guardianSignals, loanToken:m.loanToken, collateralToken:m.collateralToken }); }
 function renderAll(){
-  $("coreBadge").textContent = "core: "+short(core)+"  ·  guardian: "+short(guardianSignals);
+  $("coreBadge").textContent = "core: "+short(core)+"  ·  market #0 guardian: "+short(guardianSignals);
   $("coreInfo").innerHTML = core? kv({core, guardianSignals}) : "";
   $("bundlerInfo").innerHTML = bundler? kv({bundler3:bundler.bundler3, generalAdapter:bundler.generalAdapter, vaultAdapter:bundler.vaultAdapter, WETH:bundler.weth, stETH:bundler.stEth, wstETH:bundler.wstEth}) : "";
   $("tokenList").innerHTML = tokens.map(t=>`<div class="addr" onclick="copy('${t.address}')">${t.symbol} (${t.decimals}) — ${t.address}</div>`).join("") || "<small>none yet</small>";
@@ -700,14 +783,13 @@ $("startFork").onclick=async()=>{ try{ const forkUrl=$("forkUrl").value.trim(); 
 $("stopNode").onclick=async()=>{ try{ await api("/api/node/stop",{}); ok("node stopped"); await refreshStatus(); }catch(e){bad(errMsg(e));} };
 $("connectBtn").onclick=connect;
 
-// deploy core / token / market — thin wrappers over the ACTIONS registry (record + replay)
+// deploy stack / token / market — thin wrappers over the ACTIONS registry (record + replay)
 $("deployCoreBtn").onclick=act("deployCore");
 $("deployTokenBtn").onclick=act("deployToken",()=>({symbol:$("tokSymbol").value.trim(),decimals:Number($("tokDecimals").value)}));
-$("deployBundlerBtn").onclick=act("deployBundler",()=>({weth:$("bundlerWeth").value.trim(),wstEth:$("bundlerWstEth").value.trim()}));
 $("createMarketBtn").onclick=act("createMarket",()=>({
   loan: $("loanSel").value==="__custom" ? $("loanCustom").value.trim() : $("loanSel").value,
   collateral: $("collSel").value==="__custom" ? $("collCustom").value.trim() : $("collSel").value,
-  price: $("oraclePrice").value.trim(), lltv: $("lltv").value.trim(), minActivation: $("minActivation").value.trim()
+  price: $("oraclePrice").value.trim(), lltv: $("lltv").value.trim(), supplyCap: $("mkSupplyCap").value.trim()
 }));
 
 // seed
@@ -781,9 +863,10 @@ async function onBehalf(p){ return p.onBehalf ? E.getAddress(p.onBehalf) : await
 async function refreshGuardian(){ try{ const m=activeMarket(); const a=$("gAccount").value.trim(); if(!m||!provider||!a){ $("gStatus").innerHTML=""; return; } const c=new E.Contract(m.guardianSignals,GUARDIAN,provider); const acc=E.getAddress(a); const o=await c.getOpinion(m.marketId,acc); $("gStatus").innerHTML=kv({ account:acc, banned:String(o.banned), strikes:o.strikeCount.toString(), suspects:o.suspectCount.toString() }); }catch(e){ $("gStatus").innerHTML=""; } }
 $("gAccount").onchange = refreshGuardian;
 $("gMeBtn").onclick=()=>{ if(signer){ $("gAccount").value=signer.address; refreshGuardian(); } };
-// committee is project-level (the guardian singleton), not per-market
-async function refreshCommittee(){ try{ if(!guardianSignals||!provider){ $("gCommittee").innerHTML=""; return; } const c=new E.Contract(guardianSignals,GUARDIAN,provider); const [q,w,pairs]=await Promise.all([c.getQuorum(),c.getSuspectWindow(),c.getGuardians()]); const gs=pairs.guardians, dl=pairs.delegates; const roster=gs.map((g,i)=> dl[i]&&dl[i]!==E.ZeroAddress ? short(g)+" → "+short(dl[i]) : short(g)); $("gCommittee").innerHTML=kv({ quorum:q.toString()+" / "+gs.length+" guardians", "suspect window":w.toString()+"s", "guardians (→ delegate)":roster.join(", ")||"—" }); $("gQuorum").value=q.toString(); $("gWindow").value=w.toString(); }catch(e){ $("gCommittee").innerHTML=""; } }
+// each market has its own registry, so the committee is the active market's
+async function refreshCommittee(){ try{ const m=activeMarket(); if(!m||!provider){ $("gCommittee").innerHTML=""; return; } const c=new E.Contract(m.guardianSignals,GUARDIAN,provider); const [q,w,pairs]=await Promise.all([c.getQuorum(),c.getSuspectWindow(),c.getGuardians()]); const gs=pairs.guardians, dl=pairs.delegates; const roster=gs.map((g,i)=> dl[i]&&dl[i]!==E.ZeroAddress ? short(g)+" → "+short(dl[i]) : short(g)); $("gCommittee").innerHTML=kv({ quorum:q.toString()+" / "+gs.length+" guardians", "suspect window":w.toString()+"s", "guardians (→ delegate)":roster.join(", ")||"—" }); $("gQuorum").value=q.toString(); $("gWindow").value=w.toString(); }catch(e){ $("gCommittee").innerHTML=""; } }
 async function gSignal(fn, verb){ try{ const g=await guard(); if(!g)return; const a=gAcct(); if(!a)return; const tx=await g.c[fn](g.id,[a],await lastScanned()); await tx.wait(); ok(verb+" "+short(a)); refreshGuardian(); }catch(e){bad(errMsg(e));} }
+$("heartbeatBtn").onclick=act("heartbeat");
 $("flagBtn").onclick=act("flag",()=>({account:$("gAccount").value.trim(),onBehalf:$("gOnBehalf").value.trim()}));
 $("unflagBtn").onclick=act("unflag",()=>({account:$("gAccount").value.trim(),onBehalf:$("gOnBehalf").value.trim()}));
 $("suspectBtn").onclick=act("suspect",()=>({account:$("gAccount").value.trim(),onBehalf:$("gOnBehalf").value.trim()}));
@@ -864,10 +947,6 @@ $("revokeIaBtn").onclick=act("revokeInstantActivation",()=>({caller:$("iaCaller"
 $("setLtvBtn").onclick=act("setSettlementLtv",()=>({ltv:$("setLtv").value.trim()}));
 $("setSetCfgBtn").onclick=act("setSettlementConfig",()=>({values:[$("scFloorBps").value,$("scFloorAssets").value,$("scFullCut").value,$("scLtvStep").value]}));
 $("setCacBtn").onclick=act("setActivationConfig",()=>({values:[$("acMinDelay").value,$("acMaxDelay").value,$("acMaxInflow").value,$("acLockAmt").value,$("acLockDur").value,$("acMinAmt").value,$("acQuorumDelay").value,$("acPerStrike").value,$("acPerSuspect").value]}));
-
-// ── IRM curve ──
-function parseSigned(x){ x=String(x).trim(); const neg=x.startsWith("-"); const b=parseBig(neg?x.slice(1):x); return neg?-b:b; }
-$("setCurveBtn").onclick=act("setCurveParams",()=>({values:[$("cvSteep").value,$("cvAdj").value,$("cvTarget").value,$("cvInit").value,$("cvMin").value,$("cvMax").value,$("cvMaxBorrow").value]}));
 
 // ── export deploy ──
 $("exportBtn").onclick=()=>{ const data={ rpc:$("rpc").value.trim(), core, guardianSignals, tokens, markets }; const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="devnet.json"; a.click(); URL.revokeObjectURL(url); ok("exported devnet.json ("+markets.length+" markets, "+tokens.length+" tokens)"); };
@@ -1025,12 +1104,12 @@ loadFuncAbi();
 // map a known address to a human name (deployed contracts we tracked)
 function nameFor(a){ if(!a) return null; const x=a.toLowerCase();
   if(core && x===core.toLowerCase()) return "LidoLend";
-  if(guardianSignals && x===guardianSignals.toLowerCase()) return "GuardianSignals";
   const tok=tokens.find(t=>t.address.toLowerCase()===x); if(tok) return "MockERC20 "+tok.symbol;
   for(let i=0;i<markets.length;i++){ const m=markets[i]; const sfx=markets.length>1?(" #"+i):"";
     if(m.vault&&x===m.vault.toLowerCase()) return "LidoLendERC4626"+sfx;
     if(m.controller&&x===m.controller.toLowerCase()) return "LidoLendMarketController"+sfx;
     if(m.oracle&&x===m.oracle.toLowerCase()) return "MockPriceOracle"+sfx;
+    if(m.guardianSignals&&x===m.guardianSignals.toLowerCase()) return "GuardianSignals"+sfx;
     if(m.adaptive&&x===m.adaptive.toLowerCase()) return "AdaptiveCurveIrm"+sfx;
     if(m.irm&&x===m.irm.toLowerCase()) return "IrmRouter"+sfx; }
   return null;
@@ -1124,12 +1203,17 @@ let recording = [], archive = [], lastAction = null;
 function mustMarket(){ const m=activeMarket(); if(!m) throw new Error("no active market"); if(!signer) throw new Error("connect first"); return m; }
 function onMarketChange(){ renderMktAddrs(); refreshPrice(); refreshMktCtl(); refreshGuardian(); refreshCommittee(); renderOverview(); renderParticipants(); }
 
+// An anvil-impersonated signer for `addr`, given ETH for gas when it has less than 1.
+async function impersonated(addr){ const a=E.getAddress(addr); await provider.send("anvil_impersonateAccount",[a]); if(await provider.getBalance(a)<E.parseEther("1")) await provider.send("anvil_setBalance",[a,"0x"+E.parseEther("100").toString(16)]); return forceGas(await provider.getSigner(a)); }
+// A role-gated call is sent by the actor when it holds the role, else by the role's first holder.
+const ACL = ["function hasRole(bytes32,address) view returns (bool)","function getRoleMember(bytes32,uint256) view returns (address)","function getRoleMemberCount(bytes32) view returns (uint256)"];
+async function asRole(contract, role){ const c=new E.Contract(contract,ACL,provider); const id=E.id(role); if(await c.hasRole(id,await signer.getAddress())) return signer; if(await c.getRoleMemberCount(id)===0n) throw new Error("no account holds "+role); return impersonated(await c.getRoleMember(id,0n)); }
+
 const ACTIONS = {
   // setup (server-backed forge; always signs with the account-dropdown key)
-  deployCore: async()=>{ const r=await api("/api/deploy/core",{rpc:$("rpc").value.trim(),privateKey:$("signer").value}); core=r.core; guardianSignals=r.guardianSignals; ok("core "+short(core)+" · guardian "+short(guardianSignals)); (r.txHashes||[]).forEach(h=>logTx(h,"deployCore")); await refreshStatus(); },
-  deployBundler: async(p)=>{ if(!core) throw new Error("deploy core first"); const r=await api("/api/deploy/bundler",{rpc:$("rpc").value.trim(),privateKey:$("signer").value,core,weth:p.weth||undefined,wstEth:p.wstEth||undefined}); ok("bundler3 "+short(r.bundler.bundler3)+" · general "+short(r.bundler.generalAdapter)+" · vault "+short(r.bundler.vaultAdapter)); (r.txHashes||[]).forEach(h=>logTx(h,"deployBundler")); await refreshStatus(); },
-  deployToken: async(p)=>{ const r=await api("/api/deploy/token",{rpc:$("rpc").value.trim(),privateKey:$("signer").value,symbol:p.symbol,decimals:Number(p.decimals)}); ok("token "+r.token.symbol+" "+short(r.token.address)); (r.txHashes||[]).forEach(h=>logTx(h,"deployToken")); await refreshStatus(); },
-  createMarket: async(p)=>{ if(!core) throw new Error("deploy core first"); p.loan=resolveToken(p.loan); p.collateral=resolveToken(p.collateral); const [ld,cd]=await Promise.all([readDecimals(p.loan),readDecimals(p.collateral)]); const oraclePrice=E.parseUnits(String(p.price),36+ld-cd).toString(); const lltv=E.parseUnits(String(p.lltv),18).toString(); const minActivation=E.parseUnits(String(p.minActivation),cd).toString(); const r=await api("/api/market/create",{rpc:$("rpc").value.trim(),privateKey:$("signer").value,core,loanToken:p.loan,collateralToken:p.collateral,oraclePrice,lltv,minActivation}); ok("market "+short(r.market.vault)); (r.txHashes||[]).forEach(h=>logTx(h,"createMarket")); await refreshStatus(); $("activeMarket").value=String(markets.length-1); onMarketChange(); },
+  deployCore: async()=>{ const r=await api("/api/deploy/core",{rpc:$("rpc").value.trim()}); core=r.core; guardianSignals=r.guardianSignals; ok("stack: core "+short(core)+" · WETH/wstETH guardian "+short(guardianSignals)); (r.txHashes||[]).forEach(h=>logTx(h,"deployCore")); await refreshStatus(); $("activeMarket").value=String(markets.length-1); onMarketChange(); },
+  deployToken: async(p)=>{ const r=await api("/api/deploy/token",{rpc:$("rpc").value.trim(),symbol:p.symbol,decimals:Number(p.decimals)}); ok("token "+r.token.symbol+" "+short(r.token.address)); (r.txHashes||[]).forEach(h=>logTx(h,"deployToken")); await refreshStatus(); },
+  createMarket: async(p)=>{ if(!core) throw new Error("deploy the stack first"); p.loan=resolveToken(p.loan); p.collateral=resolveToken(p.collateral); const [ld,cd]=await Promise.all([readDecimals(p.loan),readDecimals(p.collateral)]); const oraclePrice=E.parseUnits(String(p.price),36+ld-cd).toString(); const lltv=E.parseUnits(String(p.lltv),18).toString(); const supplyCap=E.parseUnits(String(p.supplyCap||0),ld).toString(); const r=await api("/api/market/create",{rpc:$("rpc").value.trim(),core,loanToken:p.loan,collateralToken:p.collateral,oraclePrice,lltv,supplyCap}); ok("market "+short(r.market.vault)); (r.txHashes||[]).forEach(h=>logTx(h,"createMarket")); await refreshStatus(); $("activeMarket").value=String(markets.length-1); onMarketChange(); },
   selectMarket: async(p)=>{ $("activeMarket").value=String(p.index); onMarketChange(); ok("active market #"+p.index); },
   // actor
   actAs: async(p)=>{ await doImpersonate(p.address); },
@@ -1156,22 +1240,25 @@ const ACTIONS = {
   bumpPrice: async(p)=>{ const m=mustMarket(); const o=new E.Contract(m.oracle,ORACLE,signer); const scale=await oracleScale(m.loanToken,m.collateralToken); const cur=await o.price(); const bps=BigInt(Math.round(Number(p.pct)*100)); const np=cur*(10000n+bps)/10000n; await (await o.setPrice(np)).wait(); ok((Number(p.pct)>=0?"+":"")+p.pct+"% → "+E.formatUnits(np,scale)); refreshPrice(); },
   crashPrice: async(p)=>{ await ACTIONS.bumpPrice({pct:(p&&p.pct!==undefined)?p.pct:-50}); },
   // market control
-  marketFreeze: async()=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CONTROLLER,signer).freeze()).wait(); ok("market frozen"); refreshMktCtl(); },
-  marketUnfreeze: async()=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CONTROLLER,signer).unfreeze()).wait(); ok("market unfrozen"); refreshMktCtl(); },
-  marketPause: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CONTROLLER,signer).pauseFor(BigInt(p.seconds))).wait(); ok("market paused "+p.seconds+"s"); refreshMktCtl(); },
-  marketResume: async()=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CONTROLLER,signer).resume()).wait(); ok("market resumed"); refreshMktCtl(); },
+  marketFreeze: async()=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CONTROLLER,await asRole(m.controller,"FREEZER_ROLE")).freeze()).wait(); ok("market frozen"); refreshMktCtl(); },
+  marketUnfreeze: async()=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CONTROLLER,await asRole(m.controller,"UNFREEZER_ROLE")).unfreeze()).wait(); ok("market unfrozen"); refreshMktCtl(); },
+  marketPause: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CONTROLLER,await asRole(m.controller,"PAUSER_ROLE")).pauseFor(BigInt(p.seconds))).wait(); ok("market paused "+p.seconds+"s"); refreshMktCtl(); },
+  marketResume: async()=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CONTROLLER,await asRole(m.controller,"RESUMER_ROLE")).resume()).wait(); ok("market resumed"); refreshMktCtl(); },
   // guardian
   flag: async(p)=>{ const m=mustMarket(); const g=await onBehalf(p); await (await new E.Contract(m.guardianSignals,GUARDIAN,signer).flag(m.marketId,g,[E.getAddress(p.account)])).wait(); ok("flagged "+short(p.account)); refreshGuardian(); },
   unflag: async(p)=>{ const m=mustMarket(); const g=await onBehalf(p); await (await new E.Contract(m.guardianSignals,GUARDIAN,signer).unflag(m.marketId,g,[E.getAddress(p.account)])).wait(); ok("unflagged "+short(p.account)); refreshGuardian(); },
   suspect: async(p)=>{ const m=mustMarket(); const g=await onBehalf(p); await (await new E.Contract(m.guardianSignals,GUARDIAN,signer).suspect(m.marketId,g,[E.getAddress(p.account)])).wait(); ok("suspected "+short(p.account)); refreshGuardian(); },
   unsuspect: async(p)=>{ const m=mustMarket(); const g=await onBehalf(p); await (await new E.Contract(m.guardianSignals,GUARDIAN,signer).unsuspect(m.marketId,g,[E.getAddress(p.account)])).wait(); ok("unsuspected "+short(p.account)); refreshGuardian(); },
-  ban: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,signer).ban(m.marketId,E.getAddress(p.account))).wait(); ok("banned "+short(p.account)); refreshGuardian(); },
-  unban: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,signer).unban(m.marketId,E.getAddress(p.account))).wait(); ok("unbanned "+short(p.account)); refreshGuardian(); },
-  addGuardian: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,signer).addGuardian(E.getAddress(p.address))).wait(); ok("guardian added"); refreshCommittee(); },
+  ban: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,await asRole(m.guardianSignals,"ACCESS_LIMITER_ROLE")).ban(m.marketId,E.getAddress(p.account))).wait(); ok("banned "+short(p.account)); refreshGuardian(); },
+  unban: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,await asRole(m.guardianSignals,"ACCESS_RESTORER_ROLE")).unban(m.marketId,E.getAddress(p.account))).wait(); ok("unbanned "+short(p.account)); refreshGuardian(); },
+  addGuardian: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,await asRole(m.guardianSignals,"MANAGER_ROLE")).addGuardian(E.getAddress(p.address))).wait(); ok("guardian added"); refreshCommittee(); },
   setDelegate: async(p)=>{ const m=mustMarket(); const d=p.delegate ? E.getAddress(p.delegate) : E.ZeroAddress; await (await new E.Contract(m.guardianSignals,GUARDIAN,signer).setDelegate(d)).wait(); ok(p.delegate?"delegate set":"delegate cleared"); refreshCommittee(); },
-  removeGuardian: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,signer).removeGuardian(E.getAddress(p.address))).wait(); ok("guardian removed"); refreshCommittee(); },
-  setQuorum: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,signer).setQuorum(BigInt(p.n))).wait(); ok("quorum = "+p.n); refreshCommittee(); },
-  setSuspectWindow: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,signer).setSuspectWindow(BigInt(p.n))).wait(); ok("suspect window = "+p.n+"s"); refreshCommittee(); },
+  removeGuardian: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,await asRole(m.guardianSignals,"MANAGER_ROLE")).removeGuardian(E.getAddress(p.address))).wait(); ok("guardian removed"); refreshCommittee(); },
+  setQuorum: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,await asRole(m.guardianSignals,"MANAGER_ROLE")).setQuorum(BigInt(p.n))).wait(); ok("quorum = "+p.n); refreshCommittee(); },
+  // every guardian of the active market reports the latest block, a past block once its heartbeat is mined; collateral
+  // activation waits for the guardians' reports
+  heartbeat: async()=>{ const m=mustMarket(); const g=new E.Contract(m.guardianSignals,GUARDIAN,provider); const b=await provider.getBlock("latest"); const {guardians}=await g.getGuardians(); for(const a of guardians) await (await g.connect(await impersonated(a)).heartbeat(a,[b.hash,b.number,b.timestamp],"0x")).wait(); ok(guardians.length+" heartbeat(s) at block "+b.number); refreshGuardian(); },
+  setSuspectWindow: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.guardianSignals,GUARDIAN,await asRole(m.guardianSignals,"MANAGER_ROLE")).setSuspectWindow(BigInt(p.n))).wait(); ok("suspect window = "+p.n+"s"); refreshCommittee(); },
   // lender / borrower / keeper
   deposit: async(p)=>{ const m=mustMarket(); const dec=await readDecimals(m.loanToken); const assets=E.parseUnits(String(p.amount),dec); await ensureApprove(m.loanToken,m.vault,assets); const me=await signer.getAddress(); await (await new E.Contract(m.vault,VAULT4626,signer).deposit(assets,me)).wait(); ok("deposited "+p.amount); },
   withdraw: async(p)=>{ const m=mustMarket(); const dec=await readDecimals(m.loanToken); const me=await signer.getAddress(); await (await new E.Contract(m.vault,VAULT4626,signer).withdraw(E.parseUnits(String(p.amount),dec),me,me)).wait(); ok("withdrew "+p.amount); },
@@ -1187,18 +1274,18 @@ const ACTIONS = {
   repay: async(p)=>{ const m=mustMarket(); const dec=await readDecimals(m.loanToken); const amt=E.parseUnits(String(p.amount),dec); await ensureApprove(m.loanToken,m.core,E.MaxUint256); const me=await signer.getAddress(); await (await new E.Contract(m.core,MORPHO,signer).repay(mp(m),amt,0n,me,"0x")).wait(); ok("repaid "+p.amount); },
   repayAll: async()=>{ const m=mustMarket(); const me=await signer.getAddress(); const c=new E.Contract(m.core,MORPHO,signer); const pos=await c.position(m.marketId,me); if(pos.borrowShares===0n) throw new Error("no debt"); await ensureApprove(m.loanToken,m.core,E.MaxUint256); await (await c.repay(mp(m),0n,pos.borrowShares,me,"0x")).wait(); ok("repaid all"); },
   withdrawCollateral: async(p)=>{ const m=mustMarket(); const dec=await readDecimals(m.collateralToken); const amt=E.parseUnits(String(p.amount),dec); const me=await signer.getAddress(); await (await new E.Contract(m.core,MORPHO,signer).withdrawCollateral(mp(m),amt,me,me)).wait(); ok("withdrew "+p.amount+" collateral"); },
+  withdrawCollateralAll: async()=>{ const m=mustMarket(); const me=await signer.getAddress(); const c=new E.Contract(m.core,MORPHO,signer); const pos=await c.position(m.marketId,me); if(pos.collateral===0n) throw new Error("no collateral"); await (await c.withdrawCollateral(mp(m),pos.collateral,me,me)).wait(); ok("withdrew all collateral"); },
   liquidate: async(p)=>{ const m=mustMarket(); const dec=await readDecimals(m.collateralToken); const seized=E.parseUnits(String(p.seize),dec); await ensureApprove(m.loanToken,m.core,E.MaxUint256); await (await new E.Contract(m.core,MORPHO,signer).liquidate(mp(m),E.getAddress(p.borrower),seized,0n,"0x")).wait(); ok("liquidated "+short(p.borrower)); },
   // seize a borrower's WHOLE on-chain collateral (read live, so no exact-amount guessing) — the reliable way to
   // drive a bad-debt liquidation: zeroing collateral while debt remains makes the core socialize the residual
   liquidateMax: async(p)=>{ const m=mustMarket(); const c=new E.Contract(m.core,MORPHO,signer); const pos=await c.position(m.marketId,E.getAddress(p.borrower)); if(pos.collateral===0n) throw new Error("no collateral to seize"); await ensureApprove(m.loanToken,m.core,E.MaxUint256); await (await c.liquidate(mp(m),E.getAddress(p.borrower),pos.collateral,0n,"0x")).wait(); ok("liquidated (max seize) "+short(p.borrower)); },
   // controller config
-  setSupplyCap: async(p)=>{ const m=mustMarket(); const dec=await readDecimals(m.loanToken); const cap=Number(p.cap)===0?0n:E.parseUnits(String(p.cap),dec); await (await new E.Contract(m.controller,CTLCFG,signer).setSupplyCap(cap)).wait(); ok("supply cap "+p.cap); },
-  grantInstantActivation: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CTLCFG,signer).grantInstantActivation(E.getAddress(p.caller))).wait(); ok("instant activation granted "+short(p.caller)); },
-  revokeInstantActivation: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CTLCFG,signer).revokeInstantActivation(E.getAddress(p.caller))).wait(); ok("instant activation revoked "+short(p.caller)); },
+  setSupplyCap: async(p)=>{ const m=mustMarket(); const dec=await readDecimals(m.loanToken); const cap=Number(p.cap)===0?0n:E.parseUnits(String(p.cap),dec); await (await new E.Contract(m.controller,CTLCFG,await asRole(m.controller,"MANAGER_ROLE")).setSupplyCap(cap)).wait(); ok("supply cap "+p.cap); },
+  grantInstantActivation: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CTLCFG,await asRole(m.controller,"MANAGER_ROLE")).setInstantActivation(E.getAddress(p.caller),true)).wait(); ok("instant activation granted "+short(p.caller)); },
+  revokeInstantActivation: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CTLCFG,await asRole(m.controller,"MANAGER_ROLE")).setInstantActivation(E.getAddress(p.caller),false)).wait(); ok("instant activation revoked "+short(p.caller)); },
   setSettlementLtv: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CTLCFG,signer).setSettlementLtv(E.parseUnits(String(p.ltv),18))).wait(); ok("settlement ltv "+p.ltv); },
-  setSettlementConfig: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CTLCFG,signer).setSettlementConfig(p.values.map(v=>parseBig(v)))).wait(); ok("settlement config set"); },
-  setActivationConfig: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CTLCFG,signer).setCollateralActivationConfig(p.values.map(v=>parseBig(v)))).wait(); ok("activation config set"); },
-  setCurveParams: async(p)=>{ const m=mustMarket(); if(!m.adaptive) throw new Error("no adaptive irm"); await (await new E.Contract(m.adaptive,ADAPTIVE,signer).setMarketCurveParams(mp(m),p.values.map(v=>parseSigned(v)))).wait(); ok("curve params set"); },
+  setSettlementConfig: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CTLCFG,await asRole(m.controller,"MANAGER_ROLE")).setSettlementConfig(p.values.map(v=>parseBig(v)))).wait(); ok("settlement config set"); },
+  setActivationConfig: async(p)=>{ const m=mustMarket(); await (await new E.Contract(m.controller,CTLCFG,await asRole(m.controller,"MANAGER_ROLE")).setCollateralActivationConfig(p.values.map(v=>parseBig(v)))).wait(); ok("activation config set"); },
 };
 
 // `recording` mirrors the server-persisted history; `archive` holds past sessions (kept across restarts)
@@ -1211,7 +1298,7 @@ function renderHistory(){
 function loadArchive(i){ const h=archive[i]; if(!h) return; $("scriptInput").value=JSON.stringify(h.steps,null,2); ok("loaded archived session ("+h.steps.length+" steps) into input"); }
 // actions NOT sent as the signer (cheats, node/time control, actor switch, forge-key deploys); everything
 // else is a tx from the current signer, so we stamp `from` for explicit, reorder-safe scripts.
-const NO_FROM = new Set(["actAs","useKey","selectMarket","deployCore","deployToken","deployBundler","createMarket","warp","mine","setNextTs","freezeChain","resumeChain","intervalMine","snapshot","revertSnapshot","deal","setEth","fund","watch"]);
+const NO_FROM = new Set(["actAs","useKey","selectMarket","deployCore","deployToken","createMarket","heartbeat","warp","mine","setNextTs","freezeChain","resumeChain","intervalMine","snapshot","revertSnapshot","deal","setEth","fund","watch"]);
 async function recordStep(name, params){
   const step=Object.assign({a:name}, params||{}); if(!NO_FROM.has(name) && signer) step.from=signer.address;
   try{ const r=await api("/api/history",{step}); recording=r.history; }catch{ recording.push(step); }
@@ -1266,7 +1353,7 @@ $("histCopyBtn").onclick=()=>{ navigator.clipboard.writeText($("historyBox").val
 $("histExportBtn").onclick=()=>{ const blob=new Blob([$("historyBox").value],{type:"application/json"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="scenario.json"; a.click(); URL.revokeObjectURL(url); ok("scenario.json downloaded"); };
 
 refreshStatus();
-log("ready. start a node → deploy core → deploy mock tokens → create market.","log-mut");
+log("ready. start a node → deploy stack → deploy mock tokens → create market.","log-mut");
 </script>
 </body>
 </html>

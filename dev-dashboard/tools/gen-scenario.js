@@ -4,17 +4,21 @@
 // Output is a JSON array of steps in the dashboard's `script` vocabulary ({"a":<action>, ...params, "from":..}).
 // Load it into the dashboard's `script` tab and hit "run". The runner halts on the FIRST failing step, so this
 // generator only ever emits steps its own lightweight state-model proves valid: entries are pre-funded, exits use
-// the self-sizing actions (withdrawMax / coreWithdrawAll / repayAll / liquidateMax), borrows stay well inside LTV
-// and market liquidity, and collateral withdrawals happen only after the debt is fully repaid.
+// the self-sizing actions (withdrawMax / coreWithdrawAll / repayAll / withdrawCollateralAll / liquidateMax), borrows
+// stay well inside LTV and market liquidity, collateral withdrawals happen only after the debt is fully repaid, and
+// collateral is borrowed against only once its activation delay has passed and a guardian heartbeat has reached it.
 //
 // What it exercises:
-//   - self-bootstrap: deploy core + 4 mock tokens + 2 markets (ETH: WETH/wstETH 0.86 LLTV; USD: USDC/USDY 0.98).
+//   - self-bootstrap: the DeployLocal stack (ETH: its WETH/wstETH market, on the mainnet parameters), mock USDC + USDY
+//     and a USDC/USDY market (USD) on the same parameters; daily guardian heartbeats.
 //   - dense ordinary flow on BOTH markets, via the vault (deposit/withdraw) AND the core (supply/borrow/repay).
 //   - smooth price growth on both markets (no drawdowns) + one -10% crash on ETH that tips a maxed borrower into
 //     bad debt, realized by a full-seizure liquidation (liquidateMax) — the residual debt is socialized.
 //   - rare set-pieces, once each: settle (lender self-liquidation via the queue), fallbackExit (illiquid exit).
-//   - guardian episode: suspect flags (lengthen activation), a quorum ban that STAYS, and a ban that is later lifted.
+//   - guardian episode: suspect flags (lengthen activation), a quorum ban that STAYS, and a quorum ban that is later
+//     lifted.
 //   - governance: a pause/resume and a supply-cap change.
+//   - privileged steps carry no `from`: the runner and the dashboard send them as the role's holder.
 //   - time is not a strict 1-day step: actions are spread across each day, and connected cascades run tightly but
 //     still with small gaps.
 //
@@ -45,9 +49,9 @@ function ri(lo, hi) { return lo + Math.floor(rnd() * (hi - lo + 1)); }
 function addrOf(label) { return ethers.getAddress(ethers.dataSlice(ethers.id(label), 0, 20)); }
 
 // ── cast ──
-// admin is anvil account #0 (the forge deploy key); governance/guardian-admin/oracle steps act from it.
-const ADMIN = ethers.getAddress("0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266");
-const guardians = [ADMIN, addrOf("guardian:1"), addrOf("guardian:2"), addrOf("guardian:3"), addrOf("guardian:4")];
+// The WETH/wstETH market's only guardian is DeployLocal's risk steward (anvil #4); the bootstrap adds four more.
+const RISK_STEWARD = ethers.getAddress("0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65");
+const guardians = [RISK_STEWARD, addrOf("guardian:1"), addrOf("guardian:2"), addrOf("guardian:3"), addrOf("guardian:4")];
 const lenders = Array.from({ length: 10 }, (_, i) => addrOf("lender:" + i));
 const keeper = addrOf("keeper:0");
 // borrowers: split by risk profile; VICTIM is the maxed ETH borrower that the crash tips into bad debt.
@@ -64,21 +68,20 @@ const permanent = new Set([lenders[0], lenders[1]]);
 // ── markets (index 0 = ETH, 1 = USD) ──
 const ETH = 0, USD = 1;
 const M = {
-  // apr = conservative modelled borrow rate (a LOWER bound: on-chain we pin the ETH curve higher and hold util near
-  // target, so real accrual >= model). setpoint = utilization the daily mix steers toward.
-  // ETH LLTV is high (LST collateral): a maxed borrow sits near 0.91 LTV, so a -10% crash lands it near 0.99 —
-  // comfortably past 1/LIF (~0.975), which makes the bad-debt set-piece fire regardless of interest/utilization.
-  // apr = a conservative modelled borrow rate, only used to keep repay funding ample; the on-chain rate is the
-  // default adaptive curve (gentle, ~4%/yr at target) so APR moves smoothly.
-  [ETH]: { loan: "WETH", coll: "wstETH", loanDec: 18, collDec: 18, price: 1.15, growth: 0.025, apr: 0.03, lltv: 0.915, cap: 8000, priceFmt: 6, setpoint: 0.85 },
-  [USD]: { loan: "USDC", coll: "USDY", loanDec: 6, collDec: 18, price: 1.02, growth: 0.04, apr: 0.03, lltv: 0.98, cap: 8000000, priceFmt: 6, setpoint: 0.80 },
+  // apr = an upper bound on the borrow rate (the curve's maxBorrowRate is about 4.5%/yr), so modelled debt is never
+  // below the chain's. setpoint = utilization the daily mix steers toward.
+  // ETH LLTV is the mainnet market's 0.98: a maxed borrow sits near 0.96 LTV, so a -10% crash lands it past 1/LIF,
+  // which makes the bad-debt set-piece fire regardless of interest/utilization. The ETH price starts at the mock
+  // oracle's 1.2.
+  [ETH]: { loan: "WETH", coll: "wstETH", loanDec: 18, collDec: 18, price: 1.2, growth: 0.025, apr: 0.05, lltv: 0.98, cap: 8000, priceFmt: 6, setpoint: 0.85 },
+  [USD]: { loan: "USDC", coll: "USDY", loanDec: 6, collDec: 18, price: 1.02, growth: 0.04, apr: 0.05, lltv: 0.98, cap: 8000000, priceFmt: 6, setpoint: 0.80 },
 };
-const LIF = 1 / (0.3 * M[ETH].lltv + 0.7); // Morpho liquidation incentive factor at this LLTV (~1.044)
+const LIF = 1 / (0.3 * M[ETH].lltv + 0.7); // Morpho liquidation incentive factor at this LLTV (~1.006)
 
 // ── state model (only what we need to keep every emitted step valid) ──
 const st = {
-  [ETH]: { price: M[ETH].price, supply: 0, borrow: 0 },
-  [USD]: { price: M[USD].price, supply: 0, borrow: 0 },
+  [ETH]: { price: M[ETH].price, supply: 0, borrow: 0, heartbeat: 0 },
+  [USD]: { price: M[USD].price, supply: 0, borrow: 0, heartbeat: 0 },
 };
 const pos = {}; // pos[market][actor] = { vault, core, coll, debt, unlock, active }
 for (const mk of [ETH, USD]) { pos[mk] = {}; for (const a of CAST) pos[mk][a] = { vault: 0, core: 0, coll: 0, debt: 0, unlock: 0, active: false }; }
@@ -89,9 +92,11 @@ let curMarket = -1, clock = 0;
 function push(s) { steps.push(s); }
 function selectMarket(mk) { if (curMarket !== mk) { push({ a: "selectMarket", index: mk }); curMarket = mk; } }
 const HOUR = 3600, DAY = 86400;
-// how long to wait for collateral to activate: the controller's base delay is <= maxActivationDelay (2h); leave
-// slack for the inflow throttle and rounding. Activation is time-based, never instant.
-const ACT_DELAY = 4 * HOUR;
+// how long to wait for collateral to activate: the longest base delay (maxActivationDelay, reached at full inflow)
+// plus slack. A suspect adds 12h per suspicion while the snapshot is live, a flag 12h per strike; the cast that gets
+// them waits longer. Activation is time-based, never instant.
+const ACT_DELAY = 9 * HOUR;
+const EXTRA_DELAY = new Map([[suspected, 24 * HOUR], [banLifted, 36 * HOUR]]);
 // advance the clock by `seconds`; every warp moves chain time, which is what matures activating collateral
 function warp(seconds) { const s = Math.max(1, Math.round(seconds)); clock += s; push({ a: "warp", seconds: s }); }
 
@@ -101,7 +106,9 @@ function px(mk) { return st[mk].price.toFixed(M[mk].priceFmt); }
 
 // ── actions (update the model, then emit the step) ──
 function fund(mk, side, to, amount) { push({ a: "fund", side, to, amount: amt(amount, side === "collateral" ? M[mk].collDec : M[mk].loanDec) }); }
-function setPrice(mk) { selectMarket(mk); push({ a: "setPrice", price: px(mk), from: ADMIN }); }
+function setPrice(mk) { selectMarket(mk); push({ a: "setPrice", price: px(mk) }); }
+// every guardian of the market reports the latest block, which moves the quorum frontier to now
+function heartbeat(mk) { selectMarket(mk); push({ a: "heartbeat" }); st[mk].heartbeat = clock; }
 
 // keep modelled supply a margin below the cap: the on-chain total is supply principal PLUS accrued interest, and
 // the cap is enforced on that post-accrue total, so leave 10% headroom to avoid SupplyCapExceeded.
@@ -113,9 +120,12 @@ function coreWithdrawAll(mk, who) { const p = pos[mk][who]; if (p.core <= 0) ret
 
 // supply collateral; it becomes borrowable only after the activation delay elapses (time-based, not instant) — a
 // non-blocking wait, so other actors keep acting meanwhile and the borrow comes a tick/day later.
-function supplyCollateral(mk, who, amount) { selectMarket(mk); fund(mk, "collateral", who, amount); push({ a: "supplyCollateral", amount: amt(amount, M[mk].collDec), from: who }); const p = pos[mk][who]; p.coll += amount; p.unlock = clock + ACT_DELAY; p.active = false; }
-// mark collateral active once its activation delay has elapsed (call after time has advanced)
-function activate(mk) { for (const a of CAST) { const p = pos[mk][a]; if (p.coll > 0 && !p.active && clock >= p.unlock) p.active = true; } }
+function supplyCollateral(mk, who, amount) { selectMarket(mk); fund(mk, "collateral", who, amount); push({ a: "supplyCollateral", amount: amt(amount, M[mk].collDec), from: who }); const p = pos[mk][who]; p.coll += amount; p.unlock = clock + ACT_DELAY + (EXTRA_DELAY.get(who) || 0); p.active = false; }
+// mark collateral active once its activation delay has elapsed and a heartbeat at or after it has moved the frontier
+// there (call after time has advanced)
+function activate(mk) { for (const a of CAST) { const p = pos[mk][a]; if (p.coll > 0 && !p.active && clock >= p.unlock && st[mk].heartbeat >= p.unlock) p.active = true; } }
+// wait a day, then the guardians report it, so what was supplied before matures
+function overnight(...mks) { warp(DAY); for (const mk of mks) { heartbeat(mk); activate(mk); } }
 function collValue(mk, who) { return pos[mk][who].coll * st[mk].price; }
 // borrow a fraction of the remaining LTV room, capped by market liquidity, with margin so it can't revert even
 // though real debt/borrow run a touch above the model (accrual): leave headroom on both LTV and idle liquidity.
@@ -124,7 +134,8 @@ function borrow(mk, who, ltvFrac) { const p = pos[mk][who]; if (!p.active) retur
 // repay everything; over-fund the loan generously (deal is free) so on-chain owed — always a bit above the model
 // debt after accrual — is comfortably covered.
 function repayAll(mk, who) { const p = pos[mk][who]; if (p.debt <= 0) return; selectMarket(mk); fund(mk, "loan", who, p.debt * 3 + 10); push({ a: "repayAll", from: who }); st[mk].borrow -= p.debt; p.debt = 0; }
-function withdrawCollateralAll(mk, who) { const p = pos[mk][who]; if (p.coll <= 0 || p.debt > 0) return; selectMarket(mk); push({ a: "withdrawCollateral", amount: amt(p.coll, M[mk].collDec), from: who }); p.coll = 0; p.active = false; }
+// self-sizing: a settlement takes collateral the model does not track
+function withdrawCollateralAll(mk, who) { const p = pos[mk][who]; if (p.coll <= 0 || p.debt > 0) return; selectMarket(mk); push({ a: "withdrawCollateralAll", from: who }); p.coll = 0; p.active = false; }
 // open a borrower by supplying collateral only — it is borrowed against a tick/day later, once activation matures
 function openBorrow(mk) { const b = pick(borrowers.filter(x => x !== victim && x !== banStays && pos[mk][x].coll === 0)); if (!b) return; supplyCollateral(mk, b, mk === ETH ? ri(80, 150) : ri(120000, 280000)); }
 
@@ -133,22 +144,21 @@ function util(mk) { return st[mk].supply > 0 ? st[mk].borrow / st[mk].supply : 0
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
 // 1) bootstrap: deploy, configure an example guardian committee, register the cast in participants
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
+// the stack deploys the WETH/wstETH market (#0) with its tokens; USDC/USDY is #1
 push({ a: "deployCore" });
-push({ a: "deployToken", symbol: "WETH", decimals: 18 });
-push({ a: "deployToken", symbol: "wstETH", decimals: 18 });
 push({ a: "deployToken", symbol: "USDC", decimals: 6 });
 push({ a: "deployToken", symbol: "USDY", decimals: 18 });
-push({ a: "createMarket", loan: "WETH", collateral: "wstETH", price: px(ETH), lltv: "0.915", minActivation: "0.01" });
-push({ a: "createMarket", loan: "USDC", collateral: "USDY", price: px(USD), lltv: "0.98", minActivation: "1" });
+push({ a: "createMarket", loan: "USDC", collateral: "USDY", price: px(USD), lltv: String(M[USD].lltv) });
 push({ a: "watch", addresses: CAST });
 
-// guardian committee (shared registry): add 4 more guardians, example quorum 3-of-5, 7-day suspect window.
-for (const g of guardians.slice(1)) push({ a: "addGuardian", address: g, from: ADMIN });
-push({ a: "setQuorum", n: 3, from: ADMIN });
-push({ a: "setSuspectWindow", n: 7 * DAY, from: ADMIN });
+// guardian committee of #0: add 4 more guardians, example quorum 3-of-5, 7-day suspect window; #1 keeps its one.
+selectMarket(ETH);
+for (const g of guardians.slice(1)) push({ a: "addGuardian", address: g });
+push({ a: "setQuorum", n: 3 });
+push({ a: "setSuspectWindow", n: 7 * DAY });
 // example supply caps. The IRM keeps its default adaptive curve (gentle ~4%/yr at target) so the borrow APR
 // moves smoothly; the bad-debt set-piece does not rely on a high rate (it is driven by LLTV + the price crash).
-for (const mk of [ETH, USD]) { selectMarket(mk); push({ a: "setSupplyCap", cap: String(M[mk].cap), from: ADMIN }); }
+for (const mk of [ETH, USD]) { selectMarket(mk); push({ a: "setSupplyCap", cap: String(M[mk].cap) }); }
 
 // Split point: everything above is deploy + guardian config + caps + watch — cheap, run it in the UI so the
 // server learns the addresses and the participants panel is populated. Everything below is the heavy activity —
@@ -171,14 +181,14 @@ for (const b of borrowers) {
   supplyCollateral(ETH, b, ri(80, 160)); warp(ri(1, 3) * HOUR);
   supplyCollateral(USD, b, ri(150000, 300000)); warp(ri(1, 3) * HOUR);
 }
-warp(DAY); activate(ETH); activate(USD); // collateral matures overnight
+overnight(ETH, USD); // collateral matures overnight, once the guardians report it
 for (const b of borrowers) {
   if (b === banStays || b === banLifted || b === suspected) continue;
   borrow(ETH, b, 0.6); warp(ri(2, 6) * HOUR);
   borrow(USD, b, 0.7); warp(ri(2, 6) * HOUR);
 }
 // VICTIM: supply, let it activate overnight, then max out ETH LTV and hold — the -10% crash later tips it past 1/LIF.
-supplyCollateral(ETH, victim, 120); warp(DAY); activate(ETH); borrow(ETH, victim, 0.99); // ~0.905 LTV, held to the crash
+supplyCollateral(ETH, victim, 120); overnight(ETH); borrow(ETH, victim, 0.98); // ~0.96 LTV, held to the crash
 warp(DAY);
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════
@@ -206,9 +216,9 @@ for (let day = 0; day < DAYS; day++) {
   }
   if (day % 3 === 0) { setPrice(ETH); setPrice(USD); }
 
-  // mature any collateral whose delay has elapsed, then borrow against some freshly-active positions — not
-  // necessarily the day they matured (spread across days, as in practice).
-  activate(ETH); activate(USD);
+  // the guardians report the day, so any collateral whose delay has elapsed matures; then borrow against some
+  // freshly-active positions — not necessarily the day they matured (spread across days, as in practice).
+  heartbeat(ETH); activate(ETH); heartbeat(USD); activate(USD);
   for (const mk of [ETH, USD]) {
     const ready = borrowers.filter(x => x !== victim && x !== banStays && pos[mk][x].active && pos[mk][x].coll > 0 && (collValue(mk, x) * M[mk].lltv * 0.7 - pos[mk][x].debt) > (mk === USD ? 100 : 0.5));
     for (const b of ready) if (rnd() < 0.6) { borrow(mk, b, ri(6, 8) / 10); warp(ri(1, 4) * HOUR); }
@@ -257,35 +267,45 @@ function emitGuardianEpisode() {
   push({ a: "suspect", account: suspected, from: guardians[1] }); warp(2 * HOUR);
   push({ a: "suspect", account: suspected, from: guardians[2] }); warp(6 * HOUR);
   push({ a: "unsuspect", account: suspected, from: guardians[1] }); warp(DAY);
-  // quorum ban that STAYS: 3 distinct guardians flag `banStays` -> ban latches at quorum and is never lifted.
-  push({ a: "flag", account: banStays, from: guardians[1] }); warp(HOUR);
-  push({ a: "flag", account: banStays, from: guardians[2] }); warp(HOUR);
-  push({ a: "flag", account: banStays, from: guardians[3] }); warp(6 * HOUR);
-  // ban then UNBAN: `banLifted` is banned by the admin, then later lifted.
-  push({ a: "ban", account: banLifted, from: ADMIN }); warp(2 * DAY);
-  push({ a: "unban", account: banLifted, from: ADMIN }); warp(HOUR);
-  // banLifted re-enters normally after the ban is lifted: supply, mature overnight, then borrow
-  supplyCollateral(ETH, banLifted, 100); warp(DAY); activate(ETH); borrow(ETH, banLifted, 0.5);
+  // quorum bans: 3 distinct guardians flag `banStays`, never lifted, and `banLifted`, which the access restorer later
+  // unbans (no account holds the role that bans directly).
+  for (const target of [banStays, banLifted]) {
+    for (const g of guardians.slice(1, 4)) { push({ a: "flag", account: target, from: g }); warp(HOUR); }
+    warp(5 * HOUR);
+  }
+  warp(2 * DAY);
+  push({ a: "unban", account: banLifted }); warp(HOUR);
+  // banLifted re-enters after the ban is lifted: supply, mature over two days (strikes may still count), borrow
+  supplyCollateral(ETH, banLifted, 100); warp(DAY); overnight(ETH); borrow(ETH, banLifted, 0.5);
 }
 
 function emitGovernance() {
   selectMarket(USD);
-  push({ a: "marketPause", seconds: 3 * HOUR, from: ADMIN }); warp(HOUR);
-  push({ a: "marketResume", from: ADMIN }); warp(HOUR); // resume while still paused (before the 3h window expires)
+  push({ a: "marketPause", seconds: 3 * HOUR }); warp(HOUR);
+  push({ a: "marketResume" }); warp(HOUR); // resume while still paused (before the 3h window expires)
   // raise the ETH supply cap (risk-steward loosening)
-  selectMarket(ETH); push({ a: "setSupplyCap", cap: String(M[ETH].cap + 4000), from: ADMIN }); M[ETH].cap += 4000; warp(HOUR);
+  selectMarket(ETH); push({ a: "setSupplyCap", cap: String(M[ETH].cap + 4000) }); M[ETH].cap += 4000; warp(HOUR);
 }
 
-// settle: a lender self-liquidates an eligible borrower through the settlement queue once liquidity is thin.
+// settle: a lender exits against the riskiest borrower, which opted into settlement at an LTV below its own, so a
+// cut brings it down to that target. On ETH: the settlement config's floors are in WETH units.
 function emitSettle() {
-  const mk = USD; selectMarket(mk);
-  // pick a solvent borrower with debt to be the settle target; a lender with vault shares settles a small slice.
-  const target = pick(borrowers.filter(x => pos[mk][x].debt > 0 && x !== victim)) || borrowers[4];
-  const lender = pick(lenders.filter(x => pos[mk][x].vault > 0)) || lenders[1];
-  if (pos[mk][lender].vault <= 0) deposit(mk, lender, 300000);
-  push({ a: "setSettlementLtv", ltv: "0.9", from: target }); warp(2 * HOUR);
-  const shares = Math.max(1, Math.floor(pos[mk][lender].vault * 0.1));
-  push({ a: "settle", shares: String(shares), borrowers: [target], from: lender }); warp(6 * HOUR);
+  const mk = ETH; selectMarket(mk);
+  const ltvOf = (x) => pos[mk][x].debt / collValue(mk, x);
+  let target = borrowers.filter(x => pos[mk][x].debt > 0 && x !== victim).sort((a, b) => ltvOf(b) - ltvOf(a))[0];
+  // no one but the victim in debt today: an idle ordinary borrower opens a position for the set-piece
+  if (!target) {
+    target = borrowers.find(x => ![victim, suspected, banStays, banLifted].includes(x) && pos[mk][x].coll === 0);
+    if (target) { supplyCollateral(mk, target, 120); overnight(mk); borrow(mk, target, 0.8); }
+  }
+  if (!target || pos[mk][target].debt <= 0) throw new Error("no borrower to settle against");
+  const lender = pick(lenders.filter(x => pos[mk][x].vault >= 200)) || lenders[0];
+  if (pos[mk][lender].vault < 200) deposit(mk, lender, 300);
+  const ltv = Math.floor((ltvOf(target) - 0.15) * 100) / 100;
+  if (ltv <= 0) throw new Error("the settle target's LTV " + ltvOf(target).toFixed(2) + " leaves no room for a cut");
+  push({ a: "setSettlementLtv", ltv: ltv.toFixed(2), from: target }); warp(2 * HOUR);
+  const shares = Math.max(20, Math.floor(pos[mk][lender].vault * 0.1));
+  push({ a: "settle", shares: String(shares), borrowers: [target], from: lender }); pos[mk][lender].vault -= shares; warp(6 * HOUR);
 }
 
 // crash + bad-debt liquidation: -10% on ETH tips the maxed VICTIM past 1/LIF; a full-seizure liquidation

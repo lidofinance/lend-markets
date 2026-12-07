@@ -1,0 +1,148 @@
+name: motions
+
+# Checks a pending motion script before its Safe transaction is signed: forks its network with Anvil, prints the Safe
+# transaction that the signers compare, enacts its Easy Track motions there with `enactOnNode()`, and runs the
+# regression action (the fork suites and the state test) on the result. Until the markets a script activates have
+# records, its Safe transaction and enactment are skipped with a notice (`NothingToActivate`), and the state test
+# deploys and activates those markets in process. A PR carries one pending script. The merge gate fails while the
+# PR's tree holds any pending script: a motion PR merges after enactment, with its script in enacted/.
+# It runs on every PR, so that it can be a required check.
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      motion:
+        description: "motion script path, script/motions/<network>/pending/<YYYY_MM_DD>_<Motion>.s.sol"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  merge-gate:
+    name: merge gate, no pending motions
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - name: no pending motion scripts in the tree
+        run: |
+          pending=$(git ls-files 'script/motions/*/pending/*.s.sol')
+          if [[ -n "$pending" ]]; then
+            echo "::error::pending motion scripts: $pending. A motion PR merges after enactment, with its script in enacted/."
+            exit 1
+          fi
+
+  select:
+    name: select the PR's pending motion script
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      motion: ${{ steps.select.outputs.motion }}
+      network: ${{ steps.select.outputs.network }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - id: select
+        env:
+          MOTION: ${{ inputs.motion }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ -z "$MOTION" ]]; then
+            MOTION=$(git diff --name-only --diff-filter=AM "$BASE" HEAD -- 'script/motions/*/pending/*.s.sol')
+          fi
+          count=$(printf '%s' "$MOTION" | grep -c . || true)
+          if [[ "$count" == 0 ]]; then
+            echo "::notice::no pending motion script added or changed; nothing to enact"
+            exit 0
+          fi
+          [[ "$count" == 1 ]] || { echo "::error::a PR carries one pending motion script; found $count"; exit 1; }
+          network=$(cut -d/ -f3 <<< "$MOTION")
+          [[ "$network" == mainnet || "$network" == hoodi ]] || { echo "::error::unknown network '$network'"; exit 1; }
+          echo "motion=$MOTION" >> "$GITHUB_OUTPUT"
+          echo "network=$network" >> "$GITHUB_OUTPUT"
+
+  motion:
+    name: enact the pending motion on a fork + regression
+    needs: select
+    # A PR from a fork gets no secrets.
+    if: >-
+      needs.select.outputs.motion != '' && (github.event_name == 'workflow_dispatch'
+      || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: ./.github/actions/repo-setup
+
+      - name: fork the network
+        env:
+          NETWORK: ${{ needs.select.outputs.network }}
+          MAINNET_RPC_URL: ${{ secrets.RPC_URL }}
+          HOODI_RPC_URL: ${{ secrets.HOODI_RPC_URL }}
+        run: |
+          if [[ "$NETWORK" == hoodi ]]; then
+            secret=HOODI_RPC_URL rpc=$HOODI_RPC_URL chain=560048
+          else
+            secret=RPC_URL rpc=$MAINNET_RPC_URL chain=1
+          fi
+          test -n "$rpc" || { echo "::error::missing the $secret secret, the $NETWORK RPC"; exit 1; }
+          anvil --fork-url "$rpc" --host 127.0.0.1 --port 8545 --silent > "$RUNNER_TEMP/motions-anvil.log" 2>&1 &
+          for _ in {1..60}; do cast block-number --rpc-url http://127.0.0.1:8545 > /dev/null 2>&1 && break; sleep 1; done
+          id=$(cast chain-id --rpc-url http://127.0.0.1:8545 2>/dev/null || true)
+          [[ "$id" == "$chain" ]] || { echo "::error::the $secret secret serves chain '$id', not $NETWORK ($chain)"; exit 1; }
+          # Anvil keeps running for the next steps and the regression action, which forks it.
+
+      # The Safe signers compare the raw data in Safe with this step's `data:` line. Once the motions are created,
+      # there is no Safe transaction left to print.
+      - name: the Safe transaction
+        env:
+          MOTION: ${{ needs.select.outputs.motion }}
+        run: |
+          if out=$(forge script "$MOTION" --sig "printSafeTransaction()" --rpc-url http://127.0.0.1:8545 2>&1); then
+            echo "$out"
+          elif grep -q 'MotionAlreadyCreated' <<< "$out"; then
+            echo "::notice::the motions are created; no Safe transaction to print"
+          elif grep -q 'NothingToActivate' <<< "$out"; then
+            echo "::notice::the markets have no records yet; the state test deploys and activates them"
+          else
+            echo "$out"
+            exit 1
+          fi
+
+      - name: enact the motions
+        env:
+          MOTION: ${{ needs.select.outputs.motion }}
+        run: |
+          if out=$(forge script "$MOTION" --sig "enactOnNode()" --rpc-url http://127.0.0.1:8545 2>&1); then
+            echo "$out"
+          elif grep -q 'NothingToActivate' <<< "$out"; then
+            echo "::notice::the markets have no records yet; the state test deploys and activates them"
+          else
+            echo "$out"
+            exit 1
+          fi
+
+      - uses: ./.github/actions/regression-tests
+        with:
+          rpc_url: http://127.0.0.1:8545
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          run: ${{ needs.select.outputs.network }}

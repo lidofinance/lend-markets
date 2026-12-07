@@ -1,0 +1,89 @@
+contracts:
+  "0xBcbAD842Dbf0fBc47f062136E8FbA7932ab706C8": LidoLendPreseeder
+  "0xC4F75E3Da78230Ff9235A2E5Cf6F1962C56A4C69": LidoLendActivateMarket
+  "0x812Ea1494d53d8D1ba479c4c1D88c9d680ea88C5": LidoLendCircuitBreakerActions
+  "0x8df659bC546c1FED3eB761b14922098c0AD3Ad5B": LidoLendGuardianActions
+  "0x915570870A6e9D141BF25ab155684e7fa2843356": LidoLendMarketManagerActions
+  "0xeF584E7fBbE0fCe7463dC00c063462973e5cbDa4": LidoLendRiskStewardActions
+  "0xca22a45A392d201EaaE540Fb12cA360Db9d847B2": LidoLendApplyIrmConfig
+  "0xC520f27acEF637B4F07Cce4a2B18c643F27f4D14": LidoLendExitBookActions
+explorer_hostname: api.etherscan.io
+explorer_chain_id: 560048
+explorer_token_env_var: ETHERSCAN_EXPLORER_TOKEN
+rpc_url_env_var: REMOTE_RPC_URL
+github_repo:
+  url: https://github.com/lidofinance/easy-track
+  commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+  relative_root: ''
+dependencies:
+  OpenZeppelin/openzeppelin-contracts@4.3.2:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2
+  dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2
+  ./dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2
+  contracts/access:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/access
+  contracts/utils:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils
+  contracts/token:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/token
+bytecode_comparison:
+  extra_sources:
+    "0xBcbAD842Dbf0fBc47f062136E8FbA7932ab706C8":
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/access/AccessControl.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/access/IAccessControl.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils/Context.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils/Strings.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils/introspection/ERC165.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils/introspection/IERC165.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/token/ERC20/IERC20.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/token/ERC20/utils/SafeERC20.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils/Address.sol
+allowed_diffs:
+  bytecode:
+    # LidoLendPreseeder
+    "0xBcbAD842Dbf0fBc47f062136E8FbA7932ab706C8":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendActivateMarket
+    "0xC4F75E3Da78230Ff9235A2E5Cf6F1962C56A4C69":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendCircuitBreakerActions
+    "0x812Ea1494d53d8D1ba479c4c1D88c9d680ea88C5":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendGuardianActions
+    "0x8df659bC546c1FED3eB761b14922098c0AD3Ad5B":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendMarketManagerActions
+    "0x915570870A6e9D141BF25ab155684e7fa2843356":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendRiskStewardActions
+    "0xeF584E7fBbE0fCe7463dC00c063462973e5cbDa4":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendApplyIrmConfig
+    "0xca22a45A392d201EaaE540Fb12cA360Db9d847B2":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendExitBookActions
+    "0xC520f27acEF637B4F07Cce4a2B18c643F27f4D14":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+fail_on_bytecode_comparison_error: true

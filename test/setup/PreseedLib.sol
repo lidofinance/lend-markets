@@ -39,16 +39,26 @@ library PreseedLib {
         internal
         returns (uint256 requiredVaultShares)
     {
+        vm.startPrank(preseeder);
+        requiredVaultShares = seed(core, params, vault);
+        vm.stopPrank();
+    }
+
+    /// @notice Makes both preseed calls as the caller, or as the account that a running broadcast sends from, which
+    ///         must hold `marketAssets() + vaultAssets(vault)`.
+    /// @return requiredVaultShares The fewest vault shares that this library accepts for `RECIPIENT`.
+    function seed(IMorpho core, MarketParams memory params, IERC4626 vault)
+        internal
+        returns (uint256 requiredVaultShares)
+    {
         IERC20 loanToken = IERC20(params.loanToken);
         uint256 vaultDeposit = vaultAssets(vault);
 
-        vm.startPrank(preseeder);
         loanToken.forceApprove(address(core), marketAssets());
         core.supply(params, 0, MIN_DEAD_DEPOSIT_SHARES, RECIPIENT, "");
         requiredVaultShares = Math.max(vault.previewDeposit(MIN_VAULT_ASSET_UNITS), MIN_DEAD_DEPOSIT_SHARES);
         loanToken.forceApprove(address(vault), vaultDeposit);
         uint256 vaultShares = vault.deposit(vaultDeposit, RECIPIENT);
-        vm.stopPrank();
 
         vm.assertGe(vaultShares, requiredVaultShares, "preseed: vault shares too low");
     }
