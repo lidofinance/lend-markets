@@ -24,7 +24,7 @@ import {Range, exactly, list, moves} from "./StateSpec.sol";
 
 /// @notice Hoodi's expected current state: the protocol, its Exit Books and its five markets. WETH/wstETH is
 ///         activated by its motion; USDT/USDY and USDC/USDY are deployed and not created; USDC/deJAAA and USDC/deJTRSY
-///         are deployed and activated by the pending motion.
+///         are activated by motions 476 and 477.
 ///         `setUp` first enacts the motions in `script/motions/hoodi/pending/`, so the suite checks the state after
 ///         them. Updated with each change of that state.
 ///         `forge build && forge test --match-path test/state/HoodiState.t.sol --fork-url <hoodi rpc> -vv`.
