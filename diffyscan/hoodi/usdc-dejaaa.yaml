@@ -1,0 +1,41 @@
+contracts:
+  "0x4FcA79FA545bFE66f84957675E3D26a42a4C0Bcc": OssifiableProxy
+  "0x939AD2d08985E4Ba3D089897d0694740973Fb0A9": OssifiableProxy
+  "0xc6F2a2b48187167058D85cF8782Db8449c603eEe": OssifiableProxy
+  "0x3B91FF67fDC6cb27CfF8ef0a7e47EfFE82b44136": CentrifugeNavOracle
+  "0x60871ADFD0C5D364ecb7a6375EaAbf0C9c1FCe55": AdaptiveCurveConfig
+explorer_hostname: api.etherscan.io
+explorer_chain_id: 560048
+explorer_token_env_var: ETHERSCAN_EXPLORER_TOKEN
+rpc_url_env_var: REMOTE_RPC_URL
+github_repo:
+  url: https://github.com/lidofinance/lend-markets
+  commit: 22501aca2662453b02922d049b87dc24d27bdc14
+  relative_root: ""
+dependencies:
+  lib/openzeppelin-contracts:
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts
+    commit: 5fd1781b1454fd1ef8e722282f86f9293cacf256
+    relative_root: ""
+  lib/openzeppelin-contracts-upgradeable:
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts-upgradeable
+    commit: 7bf4727aacdbfaa0f36cbd664654d0c9e1dc52bf
+    relative_root: ""
+  lib/lend:
+    url: https://github.com/lidofinance/lend
+    commit: 422d589f9d098124249b54b55306884165833207
+    relative_root: ""
+  lib/lend-irm:
+    url: https://github.com/lidofinance/lend-irm
+    commit: 566d31f7dfdf83d07a6593f641f7474c263a7f89
+    relative_root: ""
+  lib/lend-irm/lib/lido-lend:
+    url: https://github.com/lidofinance/lend
+    commit: 422d589f9d098124249b54b55306884165833207
+    relative_root: ""
+bytecode_comparison:
+  # Read from the creation transactions: the explorer verified these as a similar match and holds no constructor arguments.
+  constructor_calldata:
+    "0x3B91FF67fDC6cb27CfF8ef0a7e47EfFE82b44136": "0x000000000000000000000000d2568959a101c00562af65067b89b3d919b27f940000000000000000000000000000000000000000000000000000000000093a8000000000000000000000000097bb030b93faf4684eac76ba0bf3be5ec7140f360000000000000000000000000ba05b26ac55efd70ace6fd1a02a01750d6fd8cc"
+    "0x60871ADFD0C5D364ecb7a6375EaAbf0C9c1FCe55": "0x0000000000000000000000000000000000000000000000003782dace9d90000000000000000000000000000000000000000000000000000000000171268b5ad40000000000000000000000000000000000000000000000000d2f13f7789f00000000000000000000000000000000000000000000000000000000000049d34c9a0000000000000000000000000000000000000000000000000000000001e3da5f00000000000000000000000000000000000000000000000000000000a40e715800000000000000000000000000000000000000000000000000000000a40e7158"
+fail_on_bytecode_comparison_error: true

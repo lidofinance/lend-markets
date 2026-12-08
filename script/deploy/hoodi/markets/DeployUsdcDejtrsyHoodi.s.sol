@@ -6,7 +6,7 @@ import {CollateralActivationConfig} from "../../../../src/types/CollateralActiva
 import {SettlementConfig} from "../../../../src/types/SettlementTypes.sol";
 import {CentrifugeNavOracle} from "../../../../src/oracle/CentrifugeNavOracle.sol";
 import {TrailingAnchorOracleBase} from "../../../../src/oracle/TrailingAnchorOracleBase.sol";
-import {ActivationMotionConfig, MarketDeployConfig} from "../../DeployMarketBase.s.sol";
+import {ActivationMotionConfig, MarketDeployConfig, MarketDeploymentRecord} from "../../DeployMarketBase.s.sol";
 import {DeployTrailingAnchorMarketBase} from "../../DeployTrailingAnchorMarketBase.s.sol";
 import {CentrifugeMocks} from "../CentrifugeMocks.sol";
 
@@ -91,5 +91,14 @@ contract DeployUsdcDejtrsyHoodi is DeployTrailingAnchorMarketBase {
             seedMinPrice: price * 99 / 100,
             seedMaxPrice: price * 101 / 100
         });
+    }
+
+    function getDeployment() internal pure override returns (MarketDeploymentRecord memory d) {
+        d.deployedBlock = 4168637;
+        d.oracle = 0x0E72534C88AdE58a8B7f238776FFCa58976d5257;
+        d.guardianSignals = 0xF46eB3bf7783825B0ffb5f532C148A261Ec518a9;
+        d.controller = 0x0cCa1ee02b2B96A82e6Db25CE8545074A2B343b8;
+        d.vault = 0x83e7517160E7Af0e9AA1728D1b863268Eb16d8A1;
+        d.irmConfig = 0x66F2351c03eFF5C8d56C535369088e644203FBD9;
     }
 }

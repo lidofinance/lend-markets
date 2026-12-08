@@ -20,15 +20,11 @@ import {CollateralActivationConfig} from "../../src/types/CollateralActivationTy
 import {SettlementConfig} from "../../src/types/SettlementTypes.sol";
 
 import {IAdaptiveCurveIrmViews, ICircuitBreakerViews, IIrmRouterViews, LendStateSpec} from "./LendStateSpec.sol";
-import {IOssifiableProxyViews, Range, exactly, list, moves} from "./StateSpec.sol";
-import {DeployMarketBase} from "../../script/deploy/DeployMarketBase.s.sol";
-import {DeployUsdcDejaaaHoodi} from "../../script/deploy/hoodi/markets/DeployUsdcDejaaaHoodi.s.sol";
-import {DeployUsdcDejtrsyHoodi} from "../../script/deploy/hoodi/markets/DeployUsdcDejtrsyHoodi.s.sol";
-import {MarketDeploymentResult} from "../../script/lib/MarketDeployer.sol";
+import {Range, exactly, list, moves} from "./StateSpec.sol";
 
 /// @notice Hoodi's expected current state: the protocol, its Exit Books and its five markets. WETH/wstETH is
 ///         activated by its motion; USDT/USDY and USDC/USDY are deployed and not created; USDC/deJAAA and USDC/deJTRSY
-///         have no records yet, so `setUp` deploys them from their scripts and activates them by their motions.
+///         are deployed and activated by the pending motion.
 ///         `setUp` first enacts the motions in `script/motions/hoodi/pending/`, so the suite checks the state after
 ///         them. Updated with each change of that state.
 ///         `forge build && forge test --match-path test/state/HoodiState.t.sol --fork-url <hoodi rpc> -vv`.
@@ -177,10 +173,22 @@ contract HoodiState is LendStateSpec {
             vault: named(0xCa29509BCF7D123009e1870F527437D79846F733, "usdcUsdy.vault"),
             irmConfig: 0x611401E778143B4f7BAA816F49FF5A4A35cf2101
         });
-        // Deployed and activated in the test until their records.
-        usdcDejaaaMarket = _testMarket(new DeployUsdcDejaaaHoodi(), "usdcDejaaa");
-        usdcDejtrsyMarket = _testMarket(new DeployUsdcDejtrsyHoodi(), "usdcDejtrsy");
-        _activateMarkets();
+        usdcDejaaaMarket = Market({
+            id: Id.wrap(0x81570639c5d3923684238c6f55110e9ce46b5b59097560ca37432d188f54401f),
+            oracle: named(0xc6F2a2b48187167058D85cF8782Db8449c603eEe, "usdcDejaaa.oracle"),
+            oracleImpl: named(0x3B91FF67fDC6cb27CfF8ef0a7e47EfFE82b44136, "usdcDejaaa.oracle.impl"),
+            controller: named(0x4FcA79FA545bFE66f84957675E3D26a42a4C0Bcc, "usdcDejaaa.controller"),
+            vault: named(0x939AD2d08985E4Ba3D089897d0694740973Fb0A9, "usdcDejaaa.vault"),
+            irmConfig: 0x60871ADFD0C5D364ecb7a6375EaAbf0C9c1FCe55
+        });
+        usdcDejtrsyMarket = Market({
+            id: Id.wrap(0x42f25dace2f1190febf7b308acb952eeaf708d7d158ee85bbb89079ce0d54e4a),
+            oracle: named(0x0E72534C88AdE58a8B7f238776FFCa58976d5257, "usdcDejtrsy.oracle"),
+            oracleImpl: named(0x837E1DA7c0AbAb8601cc53057DfD7833090cbdbC, "usdcDejtrsy.oracle.impl"),
+            controller: named(0x0cCa1ee02b2B96A82e6Db25CE8545074A2B343b8, "usdcDejtrsy.controller"),
+            vault: named(0x83e7517160E7Af0e9AA1728D1b863268Eb16d8A1, "usdcDejtrsy.vault"),
+            irmConfig: 0x66F2351c03eFF5C8d56C535369088e644203FBD9
+        });
     }
 
     // ---
@@ -827,22 +835,5 @@ contract HoodiState is LendStateSpec {
         } else {
             expect(o.pendingAnchorPrice, Range(1, lowerBound - 1, false));
         }
-    }
-
-    /// @notice The market of `script`, deployed in the test until its records, with its contracts named under `label`;
-    ///         `_activateMarkets` activates it.
-    function _testMarket(DeployMarketBase script, string memory label) internal returns (Market memory) {
-        MarketDeploymentResult memory d = _deployMarket(script);
-        address oracle = d.params.oracle;
-        return Market({
-            id: d.id,
-            oracle: named(oracle, string.concat(label, ".oracle")),
-            oracleImpl: named(
-                IOssifiableProxyViews(oracle).proxy__getImplementation(), string.concat(label, ".oracle.impl")
-            ),
-            controller: named(d.controller, string.concat(label, ".controller")),
-            vault: named(d.vault, string.concat(label, ".vault")),
-            irmConfig: d.irmConfig
-        });
     }
 }
