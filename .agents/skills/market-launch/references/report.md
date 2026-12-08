@@ -60,7 +60,7 @@ Leave out a section the stage doesn't have. Headings go no deeper than `###`; a 
     - `<field>`: <value> in each market
   ```
   A value goes once with «in each market» when every market has it, else one sub-line per market.
-- **Checks**: the steps the run ran, in their order (launch.md, prepare.md, fork-check.md). Each step with checks is a bold group: its bold name, else a few words for what it checks (`Fork suites`), with ` · ABC/xyDEF` for a market's. One row per result the step names after `→` and per condition it states, the value from the step's log. Only the rows a section below defines (Parameters, On the network, Guardians, Activation input) go there; the step's other results stay here. A step the run skipped has none. Marks: ✅ the step's expected result, or a value with none expected (gas, blocks, a time); ❌ another; ⚠️ where the step says the result doesn't stop the run, such as a Preseeder shortfall before stage 2 or a `ci` failure outside the launch, and the deployer's funding above 0 before stage 2; an unmet stage 3 precondition is ⚠️ «waiting for <whom>». A test's value: `<n> passed, <n> failed`, skipped where any; a failed test's name as a sub-line. A run over every market sums them, with each failed market as a sub-line.
+- **Checks**: the steps the run ran, in their order (launch.md, prepare.md, fork-check.md). Each step with checks is a bold group: its bold name, else a few words for what it checks (`Fork suites`), with ` · ABC/xyDEF` for a market's. One row per result the step names after `→` and per condition it states, the value from the step's log. Only the rows a section below defines (Parameters, On the network, Guardians, Activation input) go there; the step's other results stay here. A step the run skipped has none. Marks: ✅ the step's expected result, or a value with none expected (gas, blocks, a time); ❌ another; ⚠️ where the step says the result doesn't stop the run, such as a Preseeder shortfall before stage 2 or a `ci` failure outside the launch, and the deployer's funding above 0 before stage 2; an unmet stage 3 precondition is ⚠️ «waiting for <whom>». A test's value: `<n> passed, <n> failed`, skipped where any; a failed test's name as a sub-line. A run over every market sums them, with each failed market as a sub-line. The audit commit check (launch.md stage 1 item 3) is one row per contract, «<Contract>: code = audited», with three sub-lines: `audited commit:` the commit in full, or none; `commit from:` what the Diffyscan config that pins it covers, such as «the Diffyscan config of the deployed ABC/xyDEF market», or «named by the person»; `changes since:` none, or each changed source. It is ❌ with no audited commit or with changes, these sub-lines in place of `expected:`.
 - **Parameters** (P, 1, 5): one line on where the values were read, on the fork after the enactment or on the network, and on Hoodi what 🧪 and `mainnet:` mean. Then per market `### ABC/xyDEF`, in prepare a line «Analog: `<script>`», and the export's section headings as bold groups, nested headings joined by ` · `. One row per mapped row of the parameter list, in the export's order, never merged or dropped: its label is the export's, its value the chain's from `logs/parameters-<slug>.log`, its expected value the parameter list's from `logs/parameter-list.log` (Hoodi: the mainnet column). An unconfirmed row is ⚠️ in prepare and on Hoodi, ❌ on mainnet from stage 1; words that contradict the raw value give ⚠️; a mainnet delegate before stage 3 is ⚠️ «set after the deploy». Then:
   - **Not in the export**: vault name, symbol, steward, pauser and any other field from the analog: in prepare ✅ when equal to the analog's (the vault's name and symbol: to networks.md's pattern), at stages 1 and 5 when equal to the market script's. The seed range, `<low>–<high>` from the script, with `basePrice()` as a sub-line, ✅ when `basePrice()` is inside it;
   - **APR**, where rates are multiples of an APR: «APR in the script», ✅ when every rate agrees with it; «APR source» and «APR date», ✅ when the script names them, else ⚠️; and per rate «`<multiple>` × APR = `<field>`»;
@@ -98,9 +98,11 @@ In the session only. One block, printed as Markdown outside a code block, then w
 
 <the catalog's sentence>
 
-```bash
-<command, absolute paths>
-```
+1. <what the command does>:
+   ```bash
+   <command, absolute paths>
+   ```
+   - `<option>`: <what it does here>
 
 - **Open:** <link>
 - **Send:** <amount> <token> (<units>) to <address>
@@ -110,9 +112,9 @@ In the session only. One block, printed as Markdown outside a code block, then w
 ````
 
 - Only the parts needed. Values in full. Ask nothing else.
-- Each command in its own `bash` block; a command over several lines stays one block.
+- Commands are a numbered list, in the order to run. Each item: one line on what the command does; the command in its own `bash` block, one block even over several lines; one sub-line per option it passes (`-a`, `--broadcast`), what it does here. A later command with the same options says «the same options as <n>» instead.
+- A block whose commands read a `.env` variable starts with two items: `cd <the clone>`, and `set -a && . ./.env && set +a`, whose line says that it loads `.env` into this terminal without printing it, and that the values stay there until the terminal is closed.
 - After «done», check as the catalog says. A CHECK answered otherwise stops the run.
-- A keystore command runs in a subshell `( … )` that loads `.env`.
 
 | Step id | Who | Stage | Do | Reply | Then check |
 | --- | --- | --- | --- | --- | --- |
@@ -124,12 +126,12 @@ In the session only. One block, printed as Markdown outside a code block, then w
 | `keystore-import` | operator | 2 | Import the deployer's key into the keystore. | «done» | the file exists |
 | `keystore` | operator | 2 | Check the keystore's address. | «ok» | nonce 0 |
 | `fund-deployer` | operator | 2, resume | Send ETH to the deployer. | «done» | balance |
-| `deploy` | operator | 2 | Deploy in one line; if it stops, don't rerun: a new session resumes. | «done» | receipts |
+| `deploy` | operator | 2 | Deploy the markets, one command each, in order; if one stops, run nothing more: a new session resumes. | «done» | receipts |
 | `deploy-resume` | operator | resume | Resume, or deploy alone, the markets left. | «done» | receipts |
 | `fund-preseeder` | a person | 2, 3 | Send the shortfall to the Preseeder. | «done» | balance |
 | `push-records` | push rights | 2 | Push the records commit. | «done» | `git ls-remote` |
 | `funder` | operator | 2 | Give the wallet that funded the deployer. | the address | — |
-| `refund` | operator | 2 | Send the deployer's ETH back to the funder in one line. | «done» | balance |
+| `refund` | operator | 2 | Send the deployer's ETH back to the funder. | «done» | balance |
 | `explorer` | a person | 2 | Check each address in the report's Addresses and each row of On the network on the explorer. | «ok», or the rows | — |
 | `forum-post` | operator | 3, mainnet | Give the forum post. | the link | — |
 | `guardian-delegate` | guardians | 3, mainnet | Set the delegate, send a heartbeat. | «done» | Guardians rows |
