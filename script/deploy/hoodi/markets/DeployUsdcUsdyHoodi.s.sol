@@ -21,7 +21,7 @@ contract DeployUsdcUsdyHoodi is DeployMarketBase {
 
         c.market.loanToken = 0x97bb030B93faF4684eAC76bA0bf3be5ec7140F36; // USDC
         c.market.collateralToken = 0xE22a71d42632aBAC08F44FCbd41221A8D8C56972; // USDY
-        c.market.guardianSignals = 0xF46eB3bf7783825B0ffb5f532C148A261Ec518a9; // shared by the Hoodi markets
+        c.market.guardianSignals = 0xF46eB3bf7783825B0ffb5f532C148A261Ec518a9; // shared by the wstETH and USDY markets
         c.market.lltv = 0.95e18;
         c.market.supplyCap = 25_000_000e6;
         c.market.activationConfig = CollateralActivationConfig({

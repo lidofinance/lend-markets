@@ -85,6 +85,7 @@ contract HoodiState is LendStateSpec {
         address controller;
         address vault;
         address irmConfig;
+        address guardianSignals;
     }
 
     Protocol internal protocol;
@@ -93,8 +94,10 @@ contract HoodiState is LendStateSpec {
     Committees internal committees;
     Tokens internal tokens;
     Feeds internal feeds;
-    /// @dev The markets share one GuardianSignals.
+    /// @dev The GuardianSignals of the WETH/wstETH, USDT/USDY and USDC/USDY markets.
     address internal guardianSignals;
+    /// @dev The GuardianSignals of the USDC/deJAAA and USDC/deJTRSY markets.
+    address internal dejGuardianSignals;
     Market internal wethWstethMarket;
     Market internal usdtUsdyMarket;
     Market internal usdcUsdyMarket;
@@ -149,13 +152,15 @@ contract HoodiState is LendStateSpec {
             dejtrsyVault: named(0x7D3C1F3dCffAf3b9D7569F6FFe17039b5D4b6800, "feeds.dejtrsyVault")
         });
         guardianSignals = named(0xF46eB3bf7783825B0ffb5f532C148A261Ec518a9, "guardianSignals");
+        dejGuardianSignals = named(0x576d79cCBe808Ff0d3DA94D1dCb6bf7b24b7B97f, "dejGuardianSignals");
         wethWstethMarket = Market({
             id: Id.wrap(0x6a1c794db6232d046223fa809c14c59be90eedeb58ba10b9ee00d36e5b8f2f35),
             oracle: named(0x2ae747342805632E4909c1230AC2124937074545, "wethWsteth.oracle"),
             oracleImpl: named(0x859c6823Ec7746B1B470b755B2AAc103CB793B69, "wethWsteth.oracle.impl"),
             controller: named(0x567032366c3Ccc84Af77647fffb3e7a00B8b3008, "wethWsteth.controller"),
             vault: named(0xA5597eF950A9BAA5e00f7138E0fdC9F8bA5a43eE, "wethWsteth.vault"),
-            irmConfig: named(0xe01a9F7FB41B7557f00Db1B485bb51cda1A2a003, "wethWsteth.irmConfig")
+            irmConfig: named(0xe01a9F7FB41B7557f00Db1B485bb51cda1A2a003, "wethWsteth.irmConfig"),
+            guardianSignals: guardianSignals
         });
         usdtUsdyMarket = Market({
             id: Id.wrap(0x860960f21264e07a94a3f77295952ac3be97bcbece961dd7e22e8da847ddc1f9),
@@ -163,7 +168,8 @@ contract HoodiState is LendStateSpec {
             oracleImpl: named(0x32f290ff3666288d6fA6B9bADC60F0e5457668D7, "usdtUsdy.oracle.impl"),
             controller: named(0xa868D126231D32CE6e930c59E9a279f13b0D2BFe, "usdtUsdy.controller"),
             vault: named(0x823D546AD911fbC6305588448eae9EC794E7AC29, "usdtUsdy.vault"),
-            irmConfig: 0x611401E778143B4f7BAA816F49FF5A4A35cf2101
+            irmConfig: 0x611401E778143B4f7BAA816F49FF5A4A35cf2101,
+            guardianSignals: guardianSignals
         });
         usdcUsdyMarket = Market({
             id: Id.wrap(0x30f38864da6d3e8527220bb16de06dd27e8f6eda8ca202a5dd334d9f1dbdd938),
@@ -171,7 +177,8 @@ contract HoodiState is LendStateSpec {
             oracleImpl: named(0x4Bc9C3a51D2BF5D99Fc3bfaF998CC780aF2c8488, "usdcUsdy.oracle.impl"),
             controller: named(0x5BFA5af36D4f102650EE4FeCcB16bba3ccefE06e, "usdcUsdy.controller"),
             vault: named(0xCa29509BCF7D123009e1870F527437D79846F733, "usdcUsdy.vault"),
-            irmConfig: 0x611401E778143B4f7BAA816F49FF5A4A35cf2101
+            irmConfig: 0x611401E778143B4f7BAA816F49FF5A4A35cf2101,
+            guardianSignals: guardianSignals
         });
         usdcDejaaaMarket = Market({
             id: Id.wrap(0x81570639c5d3923684238c6f55110e9ce46b5b59097560ca37432d188f54401f),
@@ -179,7 +186,8 @@ contract HoodiState is LendStateSpec {
             oracleImpl: named(0x3B91FF67fDC6cb27CfF8ef0a7e47EfFE82b44136, "usdcDejaaa.oracle.impl"),
             controller: named(0x4FcA79FA545bFE66f84957675E3D26a42a4C0Bcc, "usdcDejaaa.controller"),
             vault: named(0x939AD2d08985E4Ba3D089897d0694740973Fb0A9, "usdcDejaaa.vault"),
-            irmConfig: 0x60871ADFD0C5D364ecb7a6375EaAbf0C9c1FCe55
+            irmConfig: 0x60871ADFD0C5D364ecb7a6375EaAbf0C9c1FCe55,
+            guardianSignals: dejGuardianSignals
         });
         usdcDejtrsyMarket = Market({
             id: Id.wrap(0x42f25dace2f1190febf7b308acb952eeaf708d7d158ee85bbb89079ce0d54e4a),
@@ -187,7 +195,8 @@ contract HoodiState is LendStateSpec {
             oracleImpl: named(0x837E1DA7c0AbAb8601cc53057DfD7833090cbdbC, "usdcDejtrsy.oracle.impl"),
             controller: named(0x0cCa1ee02b2B96A82e6Db25CE8545074A2B343b8, "usdcDejtrsy.controller"),
             vault: named(0x83e7517160E7Af0e9AA1728D1b863268Eb16d8A1, "usdcDejtrsy.vault"),
-            irmConfig: 0x66F2351c03eFF5C8d56C535369088e644203FBD9
+            irmConfig: 0x66F2351c03eFF5C8d56C535369088e644203FBD9,
+            guardianSignals: dejGuardianSignals
         });
     }
 
@@ -284,7 +293,15 @@ contract HoodiState is LendStateSpec {
     }
 
     function test_guardianSignals() public checks("guardianSignals", "GuardianSignals", guardianSignals) {
-        GuardianSignals g = GuardianSignals(guardianSignals);
+        _guardianSignals(guardianSignals);
+    }
+
+    function test_dejGuardianSignals() public checks("dejGuardianSignals", "GuardianSignals", dejGuardianSignals) {
+        _guardianSignals(dejGuardianSignals);
+    }
+
+    function _guardianSignals(address registry) internal {
+        GuardianSignals g = GuardianSignals(registry);
 
         ossifiableProxy({admin: protocol.agent, implementation: implementations.guardianSignals});
 
@@ -699,7 +716,7 @@ contract HoodiState is LendStateSpec {
 
         expect(c.LIDO_LEND, protocol.core);
         expect(c.collateralActivationConfig, activation);
-        expect(c.guardianSignals, guardianSignals);
+        expect(c.guardianSignals, market.guardianSignals);
         expect(c.hasBadDebt, false);
         expect(c.isFrozen, false);
         expect(c.isPaused, false);

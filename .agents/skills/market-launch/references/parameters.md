@@ -57,7 +57,7 @@ Script paths are in `getDeployConfig()` (`c.`) and `getActivationMotionConfig()`
 On Hoodi the check is against the mainnet column of the same market. These rows may differ there; the report marks each one the export has 🧪:
 - the tokens;
 - the oracle's source (`vault`, `feed`) and the seed range;
-- the guardian registry: Hoodi's markets share the testnet's registry, as the Hoodi scripts do, where mainnet deploys a new one; and its guardian set, quorum and delegates;
+- the guardian registry: Hoodi's markets reuse an existing testnet registry, as the Hoodi scripts do, where mainnet deploys a new one; and its guardian set, quorum and delegates;
 - the steward and pauser;
 - the durations of collateral activation: `minActivationDelay`, `maxActivationDelay`, `activatingLockDuration`, `maxGuardiansQuorumDelay`, `delayPerStrike` and `delayPerSuspect`;
 - the oracle's timing rows (`maxPriceAge`, `reanchorDelay`, `reanchorWindow`).

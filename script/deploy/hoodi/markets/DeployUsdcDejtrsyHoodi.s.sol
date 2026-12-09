@@ -21,7 +21,7 @@ contract DeployUsdcDejtrsyHoodi is DeployTrailingAnchorMarketBase {
 
         c.market.loanToken = USDC;
         c.market.collateralToken = CentrifugeMocks.dejtrsy();
-        c.market.guardianSignals = 0xF46eB3bf7783825B0ffb5f532C148A261Ec518a9; // shared by the Hoodi markets
+        c.market.guardianSignals = 0x576d79cCBe808Ff0d3DA94D1dCb6bf7b24b7B97f; // shared by USDC/deJAAA and USDC/deJTRSY
         c.market.lltv = 0.965e18;
         c.market.supplyCap = 5_000_000e6;
         c.market.activationConfig = CollateralActivationConfig({
@@ -96,7 +96,7 @@ contract DeployUsdcDejtrsyHoodi is DeployTrailingAnchorMarketBase {
     function getDeployment() internal pure override returns (MarketDeploymentRecord memory d) {
         d.deployedBlock = 4168637;
         d.oracle = 0x0E72534C88AdE58a8B7f238776FFCa58976d5257;
-        d.guardianSignals = 0xF46eB3bf7783825B0ffb5f532C148A261Ec518a9;
+        d.guardianSignals = 0x576d79cCBe808Ff0d3DA94D1dCb6bf7b24b7B97f;
         d.controller = 0x0cCa1ee02b2B96A82e6Db25CE8545074A2B343b8;
         d.vault = 0x83e7517160E7Af0e9AA1728D1b863268Eb16d8A1;
         d.irmConfig = 0x66F2351c03eFF5C8d56C535369088e644203FBD9;

@@ -21,7 +21,7 @@ contract DeployWethWstethHoodi is DeployMarketBase {
 
         c.market.loanToken = 0xE69a5c6dd88cA798b93c3C92fc50c51Fd5305eB4; // WETH
         c.market.collateralToken = 0x7E99eE3C66636DE415D2d7C880938F2f40f94De4; // wstETH
-        c.market.guardianSignals = 0xF46eB3bf7783825B0ffb5f532C148A261Ec518a9; // shared by the Hoodi markets
+        c.market.guardianSignals = 0xF46eB3bf7783825B0ffb5f532C148A261Ec518a9; // shared by the wstETH and USDY markets
         c.market.lltv = 0.95e18;
         c.market.supplyCap = 10_000 ether;
         c.market.activationConfig = CollateralActivationConfig({
