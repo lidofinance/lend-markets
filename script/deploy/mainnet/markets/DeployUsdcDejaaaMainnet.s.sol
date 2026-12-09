@@ -17,15 +17,17 @@ contract DeployUsdcDejaaaMainnet is DeployTrailingAnchorMarketBase {
     address internal constant VAULT = 0x4865BC9701fBD1207A7B50e2aF442C7DAf154c9c;
 
     function getDeployConfig() public pure override returns (MarketDeployConfig memory c) {
+        int256 dejaaaAPY90d = 0.0434 ether; // https://app.centrifuge.io/pool/281474976710659 2026-12-04
+
         c.guardianGroup = keccak256("centrifuge"); // one guardian registry for the markets on Centrifuge tokens
 
         c.market.loanToken = USDC;
         c.market.collateralToken = DEJAAA;
         c.market.lltv = 0.94e18;
-        c.market.supplyCap = 5_000_000e6;
+        c.market.supplyCap = 10_000_000e6;
         c.market.activationConfig = CollateralActivationConfig({
-            minActivationDelay: 2 hours,
-            maxActivationDelay: 8 hours,
+            minActivationDelay: 1 hours,
+            maxActivationDelay: 4 hours,
             maxDelayInflow: 1_000_000 ether,
             minDepositAmount: 2_500 ether,
             activatingLockDuration: 0,
@@ -46,15 +48,14 @@ contract DeployUsdcDejaaaMainnet is DeployTrailingAnchorMarketBase {
         c.committee.quorum = 1;
         c.committee.suspectWindow = 1 days;
 
-        // 0.9 and 2 times JAAA's APR, 4.34%.
         c.curve = AdaptiveCurveParams({
             curveSteepness: 4e18,
             adjustmentSpeed: 50 ether / int256(365 days),
             targetUtilization: 0.95e18,
-            initialRateAtTarget: 0.03906 ether / int256(365 days),
+            initialRateAtTarget: dejaaaAPY90d * 9 / 10 / int256(365 days),
             minRateAtTarget: 0.001 ether / int256(365 days),
-            maxRateAtTarget: 0.0868 ether / int256(365 days),
-            maxBorrowRate: uint256(0.0868 ether) / 365 days
+            maxRateAtTarget: 2 * dejaaaAPY90d / int256(365 days),
+            maxBorrowRate: 2 * uint256(dejaaaAPY90d) / 365 days
         });
     }
 
@@ -62,12 +63,11 @@ contract DeployUsdcDejaaaMainnet is DeployTrailingAnchorMarketBase {
         a.pauser = 0x604B13eD638663AA0C1eEF0c3482e51f228BA2E1;
         a.steward = 0x1011E8a0668da8bbED925cB5A6DA5aa128C2BB5E; // Risk Steward
         a.enableSettlement = true;
-        a.fee = 0.01e18;
+        a.fee = 0.05e18;
     }
 
     function getOrDeployPriceOracle() internal override returns (address oracle) {
-        // Draft: the seed range is about 1% around 1.0558 at block 26466776 (2026-11-22). Set it from the source on
-        // the deploy day.
+        // The seed range is about 1% around 1.0586, the vault's price at block 26595455 (2026-12-09).
         oracle = _deployTrailingAnchorOracle({
             implementation: address(
                 new CentrifugeNavOracle({vault: VAULT, maxPriceAge: 7 days, loanToken: USDC, collateralToken: DEJAAA})
@@ -82,8 +82,8 @@ contract DeployUsdcDejaaaMainnet is DeployTrailingAnchorMarketBase {
                 reanchorDelay: 12 hours,
                 reanchorWindow: 1 days
             }),
-            seedMinPrice: 1.045e18,
-            seedMaxPrice: 1.066e18
+            seedMinPrice: 1.048e18,
+            seedMaxPrice: 1.069e18
         });
     }
 }

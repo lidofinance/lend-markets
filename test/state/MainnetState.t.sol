@@ -6,11 +6,14 @@ import {AdaptiveCurveParams} from "@lido-lend-irm/src/adaptive-curve-irm/interfa
 import {IrmConfigFactory} from "@lido-lend-irm/src/irm-config-factory/IrmConfigFactory.sol";
 import {LidoLend} from "@lido-lend/src/LidoLend.sol";
 import {Id, MarketParams} from "@lido-lend/src/interfaces/IMorpho.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import {GuardianSignals} from "../../src/GuardianSignals.sol";
 import {LidoLendERC4626} from "../../src/LidoLendERC4626.sol";
 import {LidoLendVaultAdapter} from "../../src/adapters/LidoLendVaultAdapter.sol";
 import {LidoLendMarketController} from "../../src/controllers/LidoLendMarketController.sol";
+import {CentrifugeNavOracle} from "../../src/oracle/CentrifugeNavOracle.sol";
+import {TrailingAnchorOracleBase} from "../../src/oracle/TrailingAnchorOracleBase.sol";
 import {WstEthRateOracle} from "../../src/oracle/WstEthRateOracle.sol";
 import {Erc4626ExitBook} from "../../src/periphery/Erc4626ExitBook.sol";
 import {LidoLendMarketFactory} from "../../src/periphery/LidoLendMarketFactory.sol";
@@ -21,7 +24,11 @@ import {CollateralActivationConfig} from "../../src/types/CollateralActivationTy
 import {SettlementConfig} from "../../src/types/SettlementTypes.sol";
 
 import {IAdaptiveCurveIrmViews, ICircuitBreakerViews, IIrmRouterViews, LendStateSpec} from "./LendStateSpec.sol";
-import {exactly, list, moves} from "./StateSpec.sol";
+import {IOssifiableProxyViews, Range, exactly, list, moves} from "./StateSpec.sol";
+import {DeployMarketBase} from "../../script/deploy/DeployMarketBase.s.sol";
+import {DeployUsdcDejaaaMainnet} from "../../script/deploy/mainnet/markets/DeployUsdcDejaaaMainnet.s.sol";
+import {DeployUsdcDejtrsyMainnet} from "../../script/deploy/mainnet/markets/DeployUsdcDejtrsyMainnet.s.sol";
+import {MarketDeploymentResult} from "../../script/lib/MarketDeployer.sol";
 
 // The views of the contracts this spec reads that build with another compiler (Bundler3, the general adapter) or
 // elsewhere (Easy Track, its factories and preseeder, Safe). For the latter the interface is their artifact: it lists
@@ -205,8 +212,10 @@ interface ISafe141Views {
 
 /// @notice Mainnet's expected current state, after DAO vote 207 registered six Easy Track factories and motion 1225
 ///         activated WETH/wstETH: the protocol, its Exit Books, the bundler, Easy Track's Lido Lend factories, the
-///         market and the committee Safes. `setUp` first enacts the motions in `script/motions/mainnet/pending/`, so
-///         the suite checks the state after them. Updated with each change of that state.
+///         markets and the committee Safes. USDC/deJAAA and USDC/deJTRSY have no records yet, so `setUp` deploys them
+///         from their scripts and activates them by their motions. `setUp` first enacts the motions in
+///         `script/motions/mainnet/pending/`, so the suite checks the state after them. Updated with each change of
+///         that state.
 ///         `forge build && forge test --match-path test/state/MainnetState.t.sol --fork-url <mainnet rpc> -vv`.
 contract MainnetState is LendStateSpec {
     /// @dev Initializable's slot in the implementations behind the markets' proxies, and its value with the
@@ -288,6 +297,14 @@ contract MainnetState is LendStateSpec {
         address weth;
         address wstEth;
         address stEth;
+        address usdc;
+        address dejaaa;
+        address dejtrsy;
+    }
+
+    struct Feeds {
+        address dejaaaVault;
+        address dejtrsyVault;
     }
 
     struct Market {
@@ -311,7 +328,10 @@ contract MainnetState is LendStateSpec {
     address[] internal lendSigners;
     address[] internal emergencyBrakesSigners;
     Tokens internal tokens;
+    Feeds internal feeds;
     Market internal wethWstethMarket;
+    Market internal usdcDejaaaMarket;
+    Market internal usdcDejtrsyMarket;
 
     function setUp() public {
         if (block.chainid != 1) vm.skip(true, "a mainnet fork: --fork-url <mainnet rpc>");
@@ -389,6 +409,12 @@ contract MainnetState is LendStateSpec {
         tokens.weth = named(0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2, "tokens.weth");
         tokens.wstEth = named(0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0, "tokens.wstEth");
         tokens.stEth = named(0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84, "tokens.stEth");
+        tokens.usdc = named(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48, "tokens.usdc");
+        tokens.dejaaa = named(0xAAA0008C8CF3A7Dca931adaF04336A5D808C82Cc, "tokens.dejaaa");
+        tokens.dejtrsy = named(0xA6233014B9b7aaa74f38fa1977ffC7A89642dC72, "tokens.dejtrsy");
+
+        feeds.dejaaaVault = named(0x4865BC9701fBD1207A7B50e2aF442C7DAf154c9c, "feeds.dejaaaVault");
+        feeds.dejtrsyVault = named(0x18Ab9fC0B2e4Fef9e0e03c8EC63BA287a3238257, "feeds.dejtrsyVault");
 
         wethWstethMarket.id = Id.wrap(0xe4af8961b4e5a779b85d8c461be1007e4b78a7933976e0a5f23121682020de29);
         wethWstethMarket.oracle = named(0x20a078F9940dC05C46De4153D1bCbd54D2b5b151, "wethWsteth.oracle");
@@ -398,6 +424,12 @@ contract MainnetState is LendStateSpec {
         wethWstethMarket.controller = named(0xCF1B266d320CA9c0d4e13eF2C46465962F040e88, "wethWsteth.controller");
         wethWstethMarket.vault = named(0xd8765FA896be3D30A49B9a7d95453E34E2c7A056, "wethWsteth.vault");
         wethWstethMarket.irmConfig = named(0x6076f89f5Cd68c526C73eA1F730d9ce8f05301a6, "wethWsteth.irmConfig");
+
+        // Deployed and activated in the test until their records.
+        usdcDejaaaMarket = _testMarket(new DeployUsdcDejaaaMainnet(), "usdcDejaaa");
+        usdcDejtrsyMarket = _testMarket(new DeployUsdcDejtrsyMainnet(), "usdcDejtrsy");
+        _activateMarkets();
+        named(usdcDejaaaMarket.guardianSignals, "centrifuge.guardianSignals");
     }
 
     // ---
@@ -417,8 +449,14 @@ contract MainnetState is LendStateSpec {
         expect(core.isIrmEnabled, protocol.adaptiveCurveIrm, false);
         expect(core.isLltvEnabled, 0.98 ether, true);
         expect(core.isLltvEnabled, 0.95 ether, false);
+        expect(core.isLltvEnabled, 0.94e18, true);
+        expect(core.isLltvEnabled, 0.965e18, true);
         expect(core.market, wethWstethMarket.id, [moves(), moves(), moves(), moves(), moves(), exactly(0.1 ether)]);
+        expect(core.market, usdcDejaaaMarket.id, [moves(), moves(), moves(), moves(), moves(), exactly(0.05e18)]);
+        expect(core.market, usdcDejtrsyMarket.id, [moves(), moves(), moves(), moves(), moves(), exactly(0.01e18)]);
         expect(core.marketController, wethWstethMarket.id, wethWstethMarket.controller);
+        expect(core.marketController, usdcDejaaaMarket.id, usdcDejaaaMarket.controller);
+        expect(core.marketController, usdcDejtrsyMarket.id, usdcDejtrsyMarket.controller);
         expect(
             core.idToMarketParams,
             wethWstethMarket.id,
@@ -430,7 +468,31 @@ contract MainnetState is LendStateSpec {
                 lltv: 0.98 ether
             })
         );
+        expect(
+            core.idToMarketParams,
+            usdcDejaaaMarket.id,
+            MarketParams({
+                loanToken: tokens.usdc,
+                collateralToken: tokens.dejaaa,
+                oracle: usdcDejaaaMarket.oracle,
+                irm: protocol.irmRouter,
+                lltv: 0.94e18
+            })
+        );
+        expect(
+            core.idToMarketParams,
+            usdcDejtrsyMarket.id,
+            MarketParams({
+                loanToken: tokens.usdc,
+                collateralToken: tokens.dejtrsy,
+                oracle: usdcDejtrsyMarket.oracle,
+                irm: protocol.irmRouter,
+                lltv: 0.965e18
+            })
+        );
         expect(core.isSettlementEnabled, wethWstethMarket.id, true);
+        expect(core.isSettlementEnabled, usdcDejaaaMarket.id, true);
+        expect(core.isSettlementEnabled, usdcDejtrsyMarket.id, true);
 
         skip(core.extSloads.selector);
         skip(core.isAuthorized.selector);
@@ -494,6 +556,8 @@ contract MainnetState is LendStateSpec {
         expect(r.owner, protocol.agent);
         expect(r.manager, protocol.executor);
         expect(r.marketIrm, wethWstethMarket.id, protocol.adaptiveCurveIrm);
+        expect(r.marketIrm, usdcDejaaaMarket.id, protocol.adaptiveCurveIrm);
+        expect(r.marketIrm, usdcDejtrsyMarket.id, protocol.adaptiveCurveIrm);
 
         skip(r.borrowRateView.selector);
     }
@@ -517,6 +581,8 @@ contract MainnetState is LendStateSpec {
         expect(irm.owner, protocol.agent);
         expect(irm.manager, protocol.executor);
         expect(irm.marketCurveConfig, wethWstethMarket.id, wethWstethMarket.irmConfig);
+        expect(irm.marketCurveConfig, usdcDejaaaMarket.id, usdcDejaaaMarket.irmConfig);
+        expect(irm.marketCurveConfig, usdcDejtrsyMarket.id, usdcDejtrsyMarket.irmConfig);
 
         skip(irm.borrowRateView.selector);
         skip(irm.rateAtTarget.selector);
@@ -527,7 +593,11 @@ contract MainnetState is LendStateSpec {
 
         expect(d.LIDO_LEND, protocol.core);
         expect(d.marketStewards, wethWstethMarket.id, list(committees.riskSteward));
+        expect(d.marketStewards, usdcDejaaaMarket.id, list(committees.riskSteward));
+        expect(d.marketStewards, usdcDejtrsyMarket.id, list(committees.riskSteward));
         expect(d.isMarketSteward, wethWstethMarket.id, committees.riskSteward, true);
+        expect(d.isMarketSteward, usdcDejaaaMarket.id, committees.riskSteward, true);
+        expect(d.isMarketSteward, usdcDejtrsyMarket.id, committees.riskSteward, true);
         _accessControlEnumerable(d.supportsInterface);
 
         roles(d.DEFAULT_ADMIN_ROLE, protocol.agent);
@@ -544,9 +614,15 @@ contract MainnetState is LendStateSpec {
         expect(cb.MAX_PAUSE_DURATION, 60 days);
         expect(cb.heartbeatInterval, 365 days);
         expect(cb.pauseDuration, 21 days);
-        expect(cb.getPausables, list(wethWstethMarket.controller));
-        expect(cb.getPausableCount, committees.pauser, 1);
+        address[] memory pausables = new address[](3);
+        pausables[0] = wethWstethMarket.controller;
+        pausables[1] = usdcDejaaaMarket.controller;
+        pausables[2] = usdcDejtrsyMarket.controller;
+        expect(cb.getPausables, pausables);
+        expect(cb.getPausableCount, committees.pauser, 3);
         expect(cb.getPauser, wethWstethMarket.controller, committees.pauser);
+        expect(cb.getPauser, usdcDejaaaMarket.controller, committees.pauser);
+        expect(cb.getPauser, usdcDejtrsyMarket.controller, committees.pauser);
         // The pauser's heartbeats move these.
         expect(cb.heartbeatExpiry, committees.pauser, moves());
         expect(cb.isPauserLive, committees.pauser, moves());
@@ -564,6 +640,8 @@ contract MainnetState is LendStateSpec {
         expect(b.paused, false);
         expect(b.lastRequestId, 0);
         expect(b.isMarketAllowed, wethWstethMarket.id, false);
+        expect(b.isMarketAllowed, usdcDejaaaMarket.id, false);
+        expect(b.isMarketAllowed, usdcDejtrsyMarket.id, false);
         _accessControlEnumerable(b.supportsInterface);
 
         roles(b.DEFAULT_ADMIN_ROLE, protocol.agent);
@@ -591,6 +669,8 @@ contract MainnetState is LendStateSpec {
         expect(b.paused, false);
         expect(b.lastRequestId, 0);
         expect(b.isVaultAllowed, wethWstethMarket.vault, false);
+        expect(b.isVaultAllowed, usdcDejaaaMarket.vault, false);
+        expect(b.isVaultAllowed, usdcDejtrsyMarket.vault, false);
         _accessControlEnumerable(b.supportsInterface);
 
         roles(b.DEFAULT_ADMIN_ROLE, protocol.agent);
@@ -1226,6 +1306,165 @@ contract MainnetState is LendStateSpec {
     }
 
     // ---
+    // USDC/deJAAA
+    // ---
+
+    function test_usdcDejaaa_oracle()
+        public
+        checks("usdcDejaaa.oracle", "CentrifugeNavOracle", usdcDejaaaMarket.oracle)
+    {
+        _centrifugeNavOracle({
+            market: usdcDejaaaMarket,
+            vault: feeds.dejaaaVault,
+            parameters: TrailingAnchorOracleBase.Parameters({
+                maxPriceAboveAnchor: 0.0015e18,
+                maxPriceBelowAnchor: 0.0025e18,
+                maxAnchorContinuousRiseRate: 0.07e18,
+                maxAnchorContinuousFallRate: 0.01e18,
+                maxAnchorBelowBase: 0.0335e18,
+                maxAnchorAboveBase: 0.006e18,
+                reanchorDelay: 12 hours,
+                reanchorWindow: 1 days
+            }),
+            operators: list()
+        });
+    }
+
+    /// @dev The registry USDC/deJAAA's deploy creates, which USDC/deJTRSY's deploy takes.
+    function test_centrifuge_guardianSignals()
+        public
+        checks("centrifuge.guardianSignals", "GuardianSignals", usdcDejaaaMarket.guardianSignals)
+    {
+        _guardianSignals({
+            registry: usdcDejaaaMarket.guardianSignals,
+            guardians: list(committees.riskSteward),
+            quorum: 1,
+            suspectWindow: 1 days
+        });
+    }
+
+    function test_usdcDejaaa_controller()
+        public
+        checks("usdcDejaaa.controller", "LidoLendMarketController", usdcDejaaaMarket.controller)
+    {
+        _controller({
+            market: usdcDejaaaMarket,
+            supplyCap: 10_000_000e6,
+            activation: CollateralActivationConfig({
+                minActivationDelay: 1 hours,
+                maxActivationDelay: 4 hours,
+                maxDelayInflow: 1_000_000 ether,
+                minDepositAmount: 2_500 ether,
+                activatingLockDuration: 0,
+                minActivationAmount: 25_000 ether,
+                maxGuardiansQuorumDelay: 48 hours,
+                delayPerStrike: 12 hours,
+                delayPerSuspect: 12 hours
+            }),
+            settlement: SettlementConfig({
+                sliceFloorBps: 100, sliceFloorAssets: 20_000e6, fullCutBelowCollateral: 25_000 ether, ltvStepBps: 100
+            })
+        });
+    }
+
+    function test_usdcDejaaa_vault() public checks("usdcDejaaa.vault", "LidoLendERC4626", usdcDejaaaMarket.vault) {
+        _vault({
+            market: usdcDejaaaMarket, asset: tokens.usdc, name: "Lido Lend USDC (deJAAA)", symbol: "lendUSDCdeJAAA"
+        });
+    }
+
+    function test_usdcDejaaa_irmConfig()
+        public
+        checks("usdcDejaaa.irmConfig", "AdaptiveCurveConfig", usdcDejaaaMarket.irmConfig)
+    {
+        _irmConfig(
+            usdcDejaaaMarket.irmConfig,
+            AdaptiveCurveParams({
+                curveSteepness: 4e18,
+                adjustmentSpeed: 50 ether / int256(365 days),
+                targetUtilization: 0.95e18,
+                initialRateAtTarget: 0.03906 ether / int256(365 days),
+                minRateAtTarget: 0.001 ether / int256(365 days),
+                maxRateAtTarget: 0.0868 ether / int256(365 days),
+                maxBorrowRate: uint256(0.0868 ether) / 365 days
+            })
+        );
+    }
+
+    // ---
+    // USDC/deJTRSY
+    // ---
+
+    function test_usdcDejtrsy_oracle()
+        public
+        checks("usdcDejtrsy.oracle", "CentrifugeNavOracle", usdcDejtrsyMarket.oracle)
+    {
+        _centrifugeNavOracle({
+            market: usdcDejtrsyMarket,
+            vault: feeds.dejtrsyVault,
+            parameters: TrailingAnchorOracleBase.Parameters({
+                maxPriceAboveAnchor: 0.0005e18,
+                maxPriceBelowAnchor: 0.001e18,
+                maxAnchorContinuousRiseRate: 0.055e18,
+                maxAnchorContinuousFallRate: 0.005e18,
+                maxAnchorBelowBase: 0.019e18,
+                maxAnchorAboveBase: 0.0005e18,
+                reanchorDelay: 12 hours,
+                reanchorWindow: 1 days
+            }),
+            operators: list()
+        });
+    }
+
+    function test_usdcDejtrsy_controller()
+        public
+        checks("usdcDejtrsy.controller", "LidoLendMarketController", usdcDejtrsyMarket.controller)
+    {
+        _controller({
+            market: usdcDejtrsyMarket,
+            supplyCap: 10_000_000e6,
+            activation: CollateralActivationConfig({
+                minActivationDelay: 1 hours,
+                maxActivationDelay: 4 hours,
+                maxDelayInflow: 1_000_000 ether,
+                minDepositAmount: 2_500 ether,
+                activatingLockDuration: 0,
+                minActivationAmount: 25_000 ether,
+                maxGuardiansQuorumDelay: 48 hours,
+                delayPerStrike: 12 hours,
+                delayPerSuspect: 12 hours
+            }),
+            settlement: SettlementConfig({
+                sliceFloorBps: 100, sliceFloorAssets: 20_000e6, fullCutBelowCollateral: 25_000 ether, ltvStepBps: 100
+            })
+        });
+    }
+
+    function test_usdcDejtrsy_vault() public checks("usdcDejtrsy.vault", "LidoLendERC4626", usdcDejtrsyMarket.vault) {
+        _vault({
+            market: usdcDejtrsyMarket, asset: tokens.usdc, name: "Lido Lend USDC (deJTRSY)", symbol: "lendUSDCdeJTRSY"
+        });
+    }
+
+    function test_usdcDejtrsy_irmConfig()
+        public
+        checks("usdcDejtrsy.irmConfig", "AdaptiveCurveConfig", usdcDejtrsyMarket.irmConfig)
+    {
+        _irmConfig(
+            usdcDejtrsyMarket.irmConfig,
+            AdaptiveCurveParams({
+                curveSteepness: 4e18,
+                adjustmentSpeed: 50 ether / int256(365 days),
+                targetUtilization: 0.95e18,
+                initialRateAtTarget: 0.02988 ether / int256(365 days),
+                minRateAtTarget: 0.001 ether / int256(365 days),
+                maxRateAtTarget: 0.0664 ether / int256(365 days),
+                maxBorrowRate: uint256(0.0664 ether) / 365 days
+            })
+        );
+    }
+
+    // ---
     // COMMITTEE SAFES
     // ---
 
@@ -1276,6 +1515,216 @@ contract MainnetState is LendStateSpec {
         skip(s.isOwner.selector);
         skip(s.nonce.selector);
         skip(s.signedMessages.selector);
+    }
+
+    /// @notice A market's controller: its own values, and the roles and skips every mainnet market shares.
+    function _controller(
+        Market memory market,
+        uint256 supplyCap,
+        CollateralActivationConfig memory activation,
+        SettlementConfig memory settlement
+    ) internal {
+        LidoLendMarketController c = LidoLendMarketController(market.controller);
+
+        ossifiableProxy({admin: protocol.agent, implementation: implementations.marketController});
+
+        expect(c.LIDO_LEND, protocol.core);
+        expect(c.collateralActivationConfig, activation);
+        expect(c.guardianSignals, market.guardianSignals);
+        expect(c.hasBadDebt, false);
+        expect(c.isFrozen, false);
+        expect(c.isPaused, false);
+        expect(c.marketId, market.id);
+        expect(c.settlementConfig, settlement);
+        expect(c.supplyCap, supplyCap);
+
+        roles(c.DEFAULT_ADMIN_ROLE, protocol.agent);
+        roles(c.FREEZER_ROLE, protocol.dashboard);
+        roles(c.MANAGER_ROLE, protocol.ownerFacade, protocol.dashboard);
+        roles(c.PAUSER_ROLE, protocol.circuitBreaker, protocol.resealManager);
+        roles(c.RESUMER_ROLE, protocol.resealManager);
+        roles(c.UNFREEZER_ROLE, protocol.ownerFacade);
+
+        skip(c.MAX_BORROW_SHARE_RATE.selector);
+        skip(c.PAUSE_INFINITELY.selector);
+        skip(c.currentActivationDelay.selector);
+        skip(c.currentInflow.selector);
+        skip(c.getResumeSinceTimestamp.selector);
+        skip(c.hasInstantActivation.selector);
+        skip(c.maxDeposit.selector);
+        skip(c.maxWithdrawableAssets.selector);
+        skip(c.nextSettlementBorrower.selector);
+        skip(c.positionOf.selector);
+        skip(c.settlementBorrowers.selector);
+        skip(c.settlementBorrowersCount.selector);
+        skip(c.settlementFor.selector);
+        skip(c.settlementLtv.selector);
+        skip(c.supportsInterface.selector);
+    }
+
+    /// @notice A market's vault: its asset, name and symbol, and the skips every mainnet vault shares.
+    function _vault(Market memory market, address asset, string memory name, string memory symbol) internal {
+        LidoLendERC4626 v = LidoLendERC4626(market.vault);
+
+        ossifiableProxy({admin: protocol.agent, implementation: implementations.vault});
+
+        expect(v.LIDO_LEND, protocol.core);
+        expect(v.asset, asset);
+        expect(v.controller, market.controller);
+        expect(v.decimals, 18);
+        expect(v.marketId, market.id);
+        expect(v.name, name);
+        expect(v.symbol, symbol);
+
+        skip(v.DEFAULT_MAX_SETTLEMENT_ITERATIONS.selector);
+        skip(v.allowance.selector);
+        skip(v.balanceOf.selector);
+        skip(v.convertToAssets.selector);
+        skip(v.convertToShares.selector);
+        skip(v.managedSupplyShares.selector);
+        skip(v.marketParams.selector);
+        skip(v.maxDeposit.selector);
+        skip(v.maxMint.selector);
+        skip(v.maxRedeem.selector);
+        skip(v.maxWithdraw.selector);
+        skip(v.previewDeposit.selector);
+        skip(v.previewMint.selector);
+        skip(v.previewRedeem.selector);
+        skip(v.previewWithdraw.selector);
+        skip(v.totalAssets.selector);
+        skip(v.totalSupply.selector);
+    }
+
+    /// @notice A trailing anchor oracle over a Centrifuge vault: its vault, parameters and roles, with `operators`
+    ///         holding `MANAGER_ROLE` and `PRICE_ACCEPTOR_ROLE`, and pricing not suspended. The anchor and the price
+    ///         move with the vault's price, so they are checked against each other: the anchor between the floor and
+    ///         the ceiling of `basePrice`, the price within the bounds around the anchor, and a pending anchor outside
+    ///         them.
+    function _centrifugeNavOracle(
+        Market memory market,
+        address vault,
+        TrailingAnchorOracleBase.Parameters memory parameters,
+        address[] memory operators
+    ) internal {
+        CentrifugeNavOracle o = CentrifugeNavOracle(market.oracle);
+
+        ossifiableProxy({admin: protocol.agent, implementation: market.oracleImpl});
+
+        expect(o.VAULT, vault);
+        expect(o.MAX_PRICE_AGE, 7 days);
+        expect(o.PRICE_SCALE, 1e6);
+        expect(o.MAX_PRICING_SUSPENSION, 7 days);
+        expect(o.MIN_REANCHOR_DELAY, 1 hours);
+        expect(o.MIN_REANCHOR_WINDOW, 1 hours);
+        expect(o.maxPriceAboveAnchor, parameters.maxPriceAboveAnchor);
+        expect(o.maxPriceBelowAnchor, parameters.maxPriceBelowAnchor);
+        expect(o.maxAnchorContinuousRiseRate, parameters.maxAnchorContinuousRiseRate);
+        expect(o.maxAnchorContinuousFallRate, parameters.maxAnchorContinuousFallRate);
+        expect(o.maxAnchorBelowBase, parameters.maxAnchorBelowBase);
+        expect(o.maxAnchorAboveBase, parameters.maxAnchorAboveBase);
+        expect(o.reanchorDelay, parameters.reanchorDelay);
+        expect(o.reanchorWindow, parameters.reanchorWindow);
+        expect(o.pricingResumesAt, 0);
+
+        roles(o.DEFAULT_ADMIN_ROLE, protocol.agent);
+        roles(o.MANAGER_ROLE, operators);
+        roles(o.PRICE_ACCEPTOR_ROLE, operators);
+
+        _accessControlEnumerable(o.supportsInterface);
+
+        uint256 base = o.basePrice();
+        uint256 anchor = o.anchorPrice();
+        uint256 lowerBound = Math.mulDiv(anchor, 1e18 - parameters.maxPriceBelowAnchor, 1e18);
+        uint256 upperBound = Math.mulDiv(anchor, 1e18 + parameters.maxPriceAboveAnchor, 1e18);
+        expect(o.basePrice, Range(1, type(uint256).max, false));
+        expect(
+            o.anchorPrice,
+            Range(
+                base - Math.mulDiv(base, parameters.maxAnchorBelowBase, 1e18),
+                base + Math.mulDiv(base, parameters.maxAnchorAboveBase, 1e18),
+                false
+            )
+        );
+        expect(o.anchorAt, Range(1, block.timestamp, false));
+        expect(o.price, Range(lowerBound * o.PRICE_SCALE(), upperBound * o.PRICE_SCALE(), false));
+        expect(o.pendingAnchorAt, Range(0, block.timestamp, false));
+        if (o.pendingAnchorAt() == 0) {
+            expect(o.pendingAnchorPrice, exactly(0));
+        } else if (o.pendingAnchorPrice() > anchor) {
+            expect(o.pendingAnchorPrice, Range(upperBound + 1, type(uint256).max, false));
+        } else {
+            expect(o.pendingAnchorPrice, Range(1, lowerBound - 1, false));
+        }
+    }
+
+    /// @notice A guardian registry whose guardians set their delegates after the deploy: its committee, roles and
+    ///         proxy, with the delegates skipped.
+    function _guardianSignals(address registry, address[] memory guardians, uint256 quorum, uint256 suspectWindow)
+        internal
+    {
+        GuardianSignals g = GuardianSignals(registry);
+
+        ossifiableProxy({admin: protocol.agent, implementation: implementations.guardianSignals});
+
+        expect(g.getGuardianCount, guardians.length);
+        expect(g.getQuorum, quorum);
+        expect(g.getSuspectWindow, suspectWindow);
+        // A heartbeat stores the timestamp of a block no later than its own, and the frontier only takes heartbeat
+        // values, so neither passes the current timestamp.
+        for (uint256 i; i < guardians.length; ++i) {
+            expect(g.isGuardian, guardians[i], true);
+            expect(g.getHeartbeat, guardians[i], Range(0, block.timestamp, false));
+        }
+        expect(g.getQuorumFrontier, Range(0, block.timestamp, false));
+
+        roles(g.DEFAULT_ADMIN_ROLE, protocol.agent);
+        roles(g.MANAGER_ROLE, protocol.ownerFacade);
+        roles(g.ACCESS_LIMITER_ROLE);
+        roles(g.ACCESS_RESTORER_ROLE, protocol.ownerFacade);
+
+        // Each guardian sets its delegate after the deploy.
+        skip(g.getDelegate.selector);
+        skip(g.getGuardians.selector);
+        skip(g.MAX_GUARDIANS_COUNT.selector);
+        skip(g.MAX_SUSPECT_WINDOW.selector);
+        skip(g.getFlaggedBy.selector);
+        skip(g.getHeartbeats.selector);
+        skip(g.getOpinion.selector);
+        skip(g.getSuspectedBy.selector);
+        skip(g.isBanned.selector);
+        skip(g.supportsInterface.selector);
+    }
+
+    /// @notice An IRM config with `curve`.
+    function _irmConfig(address config, AdaptiveCurveParams memory curve) internal {
+        AdaptiveCurveConfig irm = AdaptiveCurveConfig(config);
+
+        expect(irm.CURVE_STEEPNESS, curve.curveSteepness);
+        expect(irm.ADJUSTMENT_SPEED, curve.adjustmentSpeed);
+        expect(irm.TARGET_UTILIZATION, curve.targetUtilization);
+        expect(irm.INITIAL_RATE_AT_TARGET, curve.initialRateAtTarget);
+        expect(irm.MIN_RATE_AT_TARGET, curve.minRateAtTarget);
+        expect(irm.MAX_RATE_AT_TARGET, curve.maxRateAtTarget);
+        expect(irm.MAX_BORROW_RATE, curve.maxBorrowRate);
+        expect(irm.getCurveParams, curve);
+    }
+
+    /// @notice The market of `script`, deployed in the test until its records, with its contracts named under `label`;
+    ///         `_activateMarkets` activates it.
+    function _testMarket(DeployMarketBase script, string memory label) internal returns (Market memory) {
+        MarketDeploymentResult memory d = _deployMarket(script);
+        address oracle = d.params.oracle;
+        return Market({
+            id: d.id,
+            oracle: named(oracle, string.concat(label, ".oracle")),
+            oracleImpl: named(
+                IOssifiableProxyViews(oracle).proxy__getImplementation(), string.concat(label, ".oracle.impl")
+            ),
+            guardianSignals: d.guardianSignals,
+            controller: named(d.controller, string.concat(label, ".controller")),
+            vault: named(d.vault, string.concat(label, ".vault")),
+            irmConfig: named(d.irmConfig, string.concat(label, ".irmConfig"))
+        });
     }
 
     function _nameAll(address[] storage accounts, string memory group) internal {
