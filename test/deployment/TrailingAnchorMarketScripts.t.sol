@@ -55,8 +55,8 @@ contract TrailingAnchorMarketScriptsTest is ForkStack {
     }
 
     /// @dev USDC/USDY: the oracle is the USDY adapter on Ondo's getter behind an Agent-administered proxy, seeded at
-    ///      the source's price with the working parameters, and the Agent holds each role alone. The market's
-    ///      components read that oracle.
+    ///      the source's price with the working parameters, with the Agent its only admin and no manager or price
+    ///      acceptor. The market's components read that oracle.
     function test_usdcUsdy_deploysTheUsdyNavOracleForTheAgent() external {
         uint256 source = IOndoPriceGetter(ONDO_USDY_ORACLE).getPrice();
         MarketDeploymentResult memory d = _deploy(usdy);
@@ -217,8 +217,11 @@ contract TrailingAnchorMarketScriptsTest is ForkStack {
     function testRevert_reusedOracle_suspended() external {
         MarketDeploymentResult memory first = _deploy(usdy);
         uint40 resumesAt = uint40(block.timestamp + 3 days);
-        vm.prank(protocol.agent);
-        TrailingAnchorOracleBase(first.params.oracle).setPricingResumesAt(resumesAt);
+        TrailingAnchorOracleBase oracle = TrailingAnchorOracleBase(first.params.oracle);
+        vm.startPrank(protocol.agent);
+        oracle.grantRole(oracle.MANAGER_ROLE(), protocol.agent);
+        oracle.setPricingResumesAt(resumesAt);
+        vm.stopPrank();
         MarketDeployConfig memory parameters = _secondMarket(first);
         vm.expectRevert(abi.encodeWithSelector(TrailingAnchorOracleBase.PricingSuspended.selector, resumesAt));
         usdy.deploy(protocol, parameters);
@@ -267,13 +270,14 @@ contract TrailingAnchorMarketScriptsTest is ForkStack {
         assertEq(d.params.collateralToken, share, "market collateral token");
     }
 
+    /// @dev The Agent alone holds `DEFAULT_ADMIN_ROLE`, and no one holds another role until the Agent grants it.
     function _assertHandedToTheAgent(TrailingAnchorOracleBase nav, address deployer) internal view {
-        bytes32[3] memory roles = [nav.DEFAULT_ADMIN_ROLE(), nav.MANAGER_ROLE(), nav.PRICE_ACCEPTOR_ROLE()];
-        for (uint256 i; i < roles.length; ++i) {
-            assertEq(nav.getRoleMemberCount(roles[i]), 1, "one holder");
-            assertEq(nav.getRoleMember(roles[i], 0), protocol.agent, "the Agent holds the role");
-            assertFalse(nav.hasRole(roles[i], deployer), "the deployer holds no role");
-        }
+        bytes32 admin = nav.DEFAULT_ADMIN_ROLE();
+        assertEq(nav.getRoleMemberCount(admin), 1, "one admin");
+        assertEq(nav.getRoleMember(admin, 0), protocol.agent, "the Agent is the admin");
+        assertFalse(nav.hasRole(admin, deployer), "the deployer is no admin");
+        assertEq(nav.getRoleMemberCount(nav.MANAGER_ROLE()), 0, "no manager");
+        assertEq(nav.getRoleMemberCount(nav.PRICE_ACCEPTOR_ROLE()), 0, "no price acceptor");
     }
 
     /// @dev The launch parameters of the JAAA pair's oracle.

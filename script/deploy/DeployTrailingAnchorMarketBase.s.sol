@@ -8,8 +8,8 @@ import {DeployMarketBase} from "./DeployMarketBase.s.sol";
 ///         administers, seeded by the proxy's initializer and then held by the Agent alone.
 abstract contract DeployTrailingAnchorMarketBase is DeployMarketBase {
     /// @notice A new oracle over the adapter `implementation`, with the launch `parameters` and a seed price that the
-    ///         source must give within [`seedMinPrice`, `seedMaxPrice`]. The deployer, its first admin, grants each
-    ///         role to the Agent and renounces its own.
+    ///         source must give within [`seedMinPrice`, `seedMaxPrice`]. The deployer, its first admin, grants
+    ///         `DEFAULT_ADMIN_ROLE` to the Agent and renounces its own; no one holds another role.
     function _deployTrailingAnchorOracle(
         address implementation,
         TrailingAnchorOracleBase.Parameters memory parameters,
@@ -21,8 +21,6 @@ abstract contract DeployTrailingAnchorMarketBase is DeployMarketBase {
             abi.encodeCall(TrailingAnchorOracleBase.initialize, (deployer, parameters, seedMinPrice, seedMaxPrice))
         );
         TrailingAnchorOracleBase nav = TrailingAnchorOracleBase(oracle);
-        nav.grantRole(nav.MANAGER_ROLE(), protocol.agent);
-        nav.grantRole(nav.PRICE_ACCEPTOR_ROLE(), protocol.agent);
         nav.grantRole(nav.DEFAULT_ADMIN_ROLE(), protocol.agent);
         nav.renounceRole(nav.DEFAULT_ADMIN_ROLE(), deployer);
     }

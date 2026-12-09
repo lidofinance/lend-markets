@@ -50,8 +50,7 @@ A market over a trailing anchor oracle, such as `DeployUsdcUsdyMainnet`, deploys
 `_deployTrailingAnchorOracle` behind a proxy, initialized in the proxy's constructor with the deployer as its first
 admin, the launch parameters and a seed range; a source price outside the seed range stops the run. The reviewer
 checks that the seed range is narrow around the live source price, since the seed price becomes the anchor and the
-base price. The deployer then grants `DEFAULT_ADMIN_ROLE`, `MANAGER_ROLE` and `PRICE_ACCEPTOR_ROLE` to the Agent and
-renounces its admin role.
+base price. The deployer then grants only `DEFAULT_ADMIN_ROLE` to the Agent and renounces its admin role.
 A reused oracle must be an Agent-administered proxy over an implementation with the code of a new build from the
 script.
 

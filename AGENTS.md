@@ -133,6 +133,11 @@
 - The forked core accounting (positions, supply/borrow shares, interest accrual, market creation, liquidate, settle) changes only through a `lib/lend` pin bump.
 - Lido-layer policy and orchestration live in this repository: the per-market policy entry point is `src/controllers/LidoLendMarketController.sol`, while guardian state, vault settlement orchestration, and optional periphery remain in their own contracts under `src/`.
 
+## Roles
+
+- Deploy code grants the fewest roles possible: a role goes only to a holder the contracts need in order to work.
+- The Agent gets `DEFAULT_ADMIN_ROLE` and no other role up front: it can grant itself any role when it needs one.
+
 ## Solidity Style
 
 See `STYLE_GUIDE.md` for naming, structure, comments, error/event placement and fork conventions.

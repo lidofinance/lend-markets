@@ -300,7 +300,7 @@ abstract contract ForkStack is ActivationMotions {
 
     /// @notice The collateral's issuer publishes the source value that makes the market's oracle return about
     ///         `price`; returns the price it now returns. A trailing anchor oracle stops past its bounds until its
-    ///         price acceptor, the Agent, accepts the move.
+    ///         price acceptor accepts the move; with none, the Agent first grants the role to itself.
     function _setOraclePrice(uint256 price) internal returns (uint256) {
         uint256 value = collateralIssuer.setOraclePrice(price);
         (bool priced,) = address(market.oracle).staticcall(abi.encodeCall(IOracle.price, ()));
@@ -308,6 +308,10 @@ abstract contract ForkStack is ActivationMotions {
             // Only a trailing anchor oracle has a price acceptor; another oracle's revert surfaces below as it is.
             TrailingAnchorOracleBase anchor = TrailingAnchorOracleBase(address(market.oracle));
             try anchor.PRICE_ACCEPTOR_ROLE() returns (bytes32 role) {
+                if (anchor.getRoleMemberCount(role) == 0) {
+                    vm.prank(protocol.agent);
+                    anchor.grantRole(role, protocol.agent);
+                }
                 vm.prank(anchor.getRoleMember(role, 0));
                 anchor.acceptPrice(value, value);
             } catch {}

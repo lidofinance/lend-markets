@@ -592,7 +592,8 @@ contract HoodiState is LendStateSpec {
                 maxAnchorAboveBase: 0.006 ether,
                 reanchorDelay: 12 hours,
                 reanchorWindow: 1 days
-            })
+            }),
+            operators: list(protocol.agent)
         });
     }
 
@@ -646,7 +647,8 @@ contract HoodiState is LendStateSpec {
                 maxAnchorAboveBase: 0.0005 ether,
                 reanchorDelay: 12 hours,
                 reanchorWindow: 1 days
-            })
+            }),
+            operators: list(protocol.agent)
         });
     }
 
@@ -777,14 +779,16 @@ contract HoodiState is LendStateSpec {
         skip(o.scale.selector);
     }
 
-    /// @notice A trailing anchor oracle over a Centrifuge vault: its vault, parameters and roles, and pricing not
-    ///         suspended. The anchor and the price move with the vault's price, so they are checked against each other:
-    ///         the anchor between the floor and the ceiling of `basePrice`, the price within the bounds around the
-    ///         anchor, and a pending anchor outside them.
+    /// @notice A trailing anchor oracle over a Centrifuge vault: its vault, parameters and roles, with `operators`
+    ///         holding `MANAGER_ROLE` and `PRICE_ACCEPTOR_ROLE`, and pricing not suspended. The anchor and the price
+    ///         move with the vault's price, so they are checked against each other: the anchor between the floor and
+    ///         the ceiling of `basePrice`, the price within the bounds around the anchor, and a pending anchor outside
+    ///         them.
     function _centrifugeNavOracle(
         Market memory market,
         address vault,
-        TrailingAnchorOracleBase.Parameters memory parameters
+        TrailingAnchorOracleBase.Parameters memory parameters,
+        address[] memory operators
     ) internal {
         CentrifugeNavOracle o = CentrifugeNavOracle(market.oracle);
 
@@ -807,8 +811,8 @@ contract HoodiState is LendStateSpec {
         expect(o.pricingResumesAt, 0);
 
         roles(o.DEFAULT_ADMIN_ROLE, protocol.agent);
-        roles(o.MANAGER_ROLE, protocol.agent);
-        roles(o.PRICE_ACCEPTOR_ROLE, protocol.agent);
+        roles(o.MANAGER_ROLE, operators);
+        roles(o.PRICE_ACCEPTOR_ROLE, operators);
 
         _accessControlEnumerable(o.supportsInterface);
 
