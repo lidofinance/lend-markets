@@ -186,6 +186,10 @@ abstract contract ForkStack is ActivationMotions {
         books = network.books.getOrDeploy(protocol);
         bundler = network.bundler.getOrDeploy(protocol);
         deployment = script.getOrDeploy(protocol);
+        require(
+            ILidoLendMarketController(deployment.controller).guardianSignals() == deployment.guardianSignals,
+            "ForkStack: recorded guardian registry is not the controller's"
+        );
         parameters = script.getDeployConfig();
         parameters.market.oracle = deployment.params.oracle;
         parameters.market.guardianSignals = deployment.guardianSignals;
