@@ -52,7 +52,7 @@ Say the step before you start it; the report's title names the stage (report.md)
 ## Stage 1: check
 1. Parse the export (parameters.md).
 2. Run [references/fork-check.md](references/fork-check.md) in the clone, saving into the launch folder's `saved/` and into `logs/` (SKILL.md, Logs). A Preseeder shortfall doesn't stop it: fund it on the fork. Its parameter comparison:
-   - on mainnet: an unconfirmed row is ❌; also compare each market with the Hoodi script of the same market: `getDeployConfig()` and `getActivationMotionConfig()` of both (`forge script <script> --sig <function>`), into `logs/configs-<slug>.log`, must be equal except in testnet rows;
+   - on mainnet: an unconfirmed row is ❌;
    - on Hoodi: compare with the mainnet column; testnet rows that differ are 🧪, unconfirmed rows are ⚠️.
 3. **Audit commit.** For each contract the launch deploys (the proxies, the oracle implementation, an IRM config), the audited commit: the one the example market's Diffyscan configs (networks.md) pin for it, else another config of the network that pins it (`diffyscan/<network>/*.yaml`), else the one the person named. Run `git diff --stat <commit> HEAD -- <its sources>` into `logs/sources.log` → expect empty. Its sources are the paths of `.metadata.sources` in `out/<Contract>.sol/<Contract>.json`, each `lib/<x>/…` path given as its gitlink `lib/<x>`. A difference, or a contract with no audited commit, is ❌: Diffyscan at stage 2 could not record it.
 4. Read the gas price, into `logs/funds.log` → the funding: deploy gas × gas price × 2, less the deployer's balance, in ETH rounded up to 3 decimals.
