@@ -6,7 +6,7 @@ import {CollateralActivationConfig} from "../../../../src/types/CollateralActiva
 import {SettlementConfig} from "../../../../src/types/SettlementTypes.sol";
 import {CentrifugeNavOracle} from "../../../../src/oracle/CentrifugeNavOracle.sol";
 import {TrailingAnchorOracleBase} from "../../../../src/oracle/TrailingAnchorOracleBase.sol";
-import {ActivationMotionConfig, MarketDeployConfig} from "../../DeployMarketBase.s.sol";
+import {ActivationMotionConfig, MarketDeployConfig, MarketDeploymentRecord} from "../../DeployMarketBase.s.sol";
 import {DeployTrailingAnchorMarketBase} from "../../DeployTrailingAnchorMarketBase.s.sol";
 
 /// @notice USDC/deJAAA with the JAAA pair's launch parameters.
@@ -85,5 +85,14 @@ contract DeployUsdcDejaaaMainnet is DeployTrailingAnchorMarketBase {
             seedMinPrice: 1.048e18,
             seedMaxPrice: 1.069e18
         });
+    }
+
+    function getDeployment() internal pure override returns (MarketDeploymentRecord memory d) {
+        d.deployedBlock = 26599064;
+        d.oracle = 0x9c9468e6b9a6d2b2e30f2080B2FD2a03ee0224De;
+        d.guardianSignals = 0x2B3288bf649437302E1235890FF7c731991C65c1;
+        d.controller = 0x3C9A997bF18A53C2b56F1481886cc9FBCE2AC041;
+        d.vault = 0xce96Ebdb6e9E3Fd431Db7b31d6bBFa610E25F779;
+        d.irmConfig = 0x3E08c820a1D4BF8d12FCA115b53e3f778e3e9524;
     }
 }

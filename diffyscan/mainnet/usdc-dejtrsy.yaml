@@ -1,0 +1,21 @@
+# Addresses checked on-chain (EIP-1967 slots) and sources diffed against Etherscan compiler inputs.
+# Reused implementations refer to the completed protocol verification record at their own audited revision.
+contracts:
+  '0x706Ecbe79e2d49db621a67A094333d92482f8985': OssifiableProxy
+  '0x2AC85B92953925d69161424AFC7AE1662180C1EB': OssifiableProxy
+explorer_hostname: api.etherscan.io
+explorer_chain_id: 1
+explorer_token_env_var: ETHERSCAN_EXPLORER_TOKEN
+rpc_url_env_var: REMOTE_RPC_URL
+github_repo:
+  url: https://github.com/lidofinance/lend-markets
+  commit: 93d4cd057b7caf6ac829621f168b6e0704b8acf9
+  relative_root: ''
+dependencies:
+  lib/openzeppelin-contracts:
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts
+    commit: 5fd1781b1454fd1ef8e722282f86f9293cacf256
+    relative_root: ''
+fail_on_bytecode_comparison_error: true
+metadata:
+  scope: New market components only; reused implementations reference the completed protocol verification record.

@@ -6,7 +6,7 @@ import {CollateralActivationConfig} from "../../../../src/types/CollateralActiva
 import {SettlementConfig} from "../../../../src/types/SettlementTypes.sol";
 import {CentrifugeNavOracle} from "../../../../src/oracle/CentrifugeNavOracle.sol";
 import {TrailingAnchorOracleBase} from "../../../../src/oracle/TrailingAnchorOracleBase.sol";
-import {ActivationMotionConfig, MarketDeployConfig} from "../../DeployMarketBase.s.sol";
+import {ActivationMotionConfig, MarketDeployConfig, MarketDeploymentRecord} from "../../DeployMarketBase.s.sol";
 import {DeployTrailingAnchorMarketBase} from "../../DeployTrailingAnchorMarketBase.s.sol";
 
 /// @notice USDC/deJTRSY with the JTRSY pair's launch parameters.
@@ -85,5 +85,14 @@ contract DeployUsdcDejtrsyMainnet is DeployTrailingAnchorMarketBase {
             seedMinPrice: 1.034e18,
             seedMaxPrice: 1.055e18
         });
+    }
+
+    function getDeployment() internal pure override returns (MarketDeploymentRecord memory d) {
+        d.deployedBlock = 26599086;
+        d.oracle = 0xED8C2eCb35353A7Ada106AFE827b42eE2e67aE08;
+        d.guardianSignals = 0x2B3288bf649437302E1235890FF7c731991C65c1;
+        d.controller = 0x706Ecbe79e2d49db621a67A094333d92482f8985;
+        d.vault = 0x2AC85B92953925d69161424AFC7AE1662180C1EB;
+        d.irmConfig = 0xd3d682529Dd9bdA2D9870Bd859fD46f222d0747B;
     }
 }
