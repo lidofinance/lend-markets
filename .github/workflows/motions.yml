@@ -1,11 +1,12 @@
 name: motions
 
 # Checks a pending motion script before its Safe transaction is signed: forks its network with Anvil, prints the Safe
-# transaction that the signers compare, enacts its Easy Track motions there with `enactOnNode()`, and runs the
-# regression action (the fork suites and the state test) on the result. Until the markets a script activates have
-# records, its Safe transaction and enactment are skipped with a notice (`NothingToActivate`), and the state test
-# deploys and activates those markets in process. A PR carries one pending script. The merge gate fails while the
-# PR's tree holds any pending script: a motion PR merges after enactment, with its script in enacted/.
+# transaction that the signers compare, enacts there every pending script of the network as one set in one objection
+# window with `PendingMotions`, and runs the regression action (the fork suites and the state test) on the result.
+# Until the markets a script activates have records, its Safe transaction is skipped with a notice
+# (`NothingToActivate`), the set leaves the script out, and the state test deploys and activates those markets in
+# process. A PR carries one pending script. The merge gate fails while the PR's tree holds any pending script: a motion
+# PR merges after enactment, with its script in enacted/.
 # It runs on every PR, so that it can be a required check.
 
 on:
@@ -127,18 +128,12 @@ jobs:
             exit 1
           fi
 
-      - name: enact the motions
-        env:
-          MOTION: ${{ needs.select.outputs.motion }}
+      # PendingMotions loads the pending scripts from their artifacts. It marks the node with the set it enacted, so
+      # that the state test does not enact it again.
+      - name: enact the pending motions
         run: |
-          if out=$(forge script "$MOTION" --sig "enactOnNode()" --rpc-url http://127.0.0.1:8545 2>&1); then
-            echo "$out"
-          elif grep -q 'NothingToActivate' <<< "$out"; then
-            echo "::notice::the markets have no records yet; the state test deploys and activates them"
-          else
-            echo "$out"
-            exit 1
-          fi
+          forge build
+          forge script script/motions/PendingMotions.s.sol --sig "enactOnNode()" --rpc-url http://127.0.0.1:8545
 
       - uses: ./.github/actions/regression-tests
         with:

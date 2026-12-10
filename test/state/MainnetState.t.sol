@@ -209,8 +209,9 @@ interface ISafe141Views {
 /// @notice Mainnet's expected current state, after DAO vote 207 registered six Easy Track factories and motion 1225
 ///         activated WETH/wstETH: the protocol, its Exit Books, the bundler, Easy Track's Lido Lend factories, the
 ///         markets and the committee Safes. USDC/deJAAA and USDC/deJTRSY are deployed and activated by the pending
-///         motion. `setUp` first enacts the motions in `script/motions/mainnet/pending/`, so the suite checks the state
-///         after them. Updated with each change of that state.
+///         motion, and the same script's third motion sets the WETH/wstETH activation delays to 1 and 4 hours.
+///         `setUp` first enacts the motions in `script/motions/mainnet/pending/`, so the suite checks the state after
+///         them. Updated with each change of that state.
 ///         `forge build && forge test --match-path test/state/MainnetState.t.sol --fork-url <mainnet rpc> -vv`.
 contract MainnetState is LendStateSpec {
     /// @dev Initializable's slot in the implementations behind the markets' proxies, and its value with the
@@ -1199,8 +1200,8 @@ contract MainnetState is LendStateSpec {
         expect(
             c.collateralActivationConfig,
             CollateralActivationConfig({
-                minActivationDelay: 2 hours,
-                maxActivationDelay: 8 hours,
+                minActivationDelay: 1 hours,
+                maxActivationDelay: 4 hours,
                 maxDelayInflow: 1_000 ether,
                 minDepositAmount: 1 ether,
                 activatingLockDuration: 0,

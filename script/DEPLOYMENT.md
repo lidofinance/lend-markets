@@ -161,10 +161,10 @@ as `<Factory>Motions`, with the factory's action numbers from `lidofinance/easy-
 that needs another enacted first, such as allowing a new market on the Morpho exit book, goes in a later PR. A motion
 PR carries one such script and the `test/state/<Network>State.t.sol` edits for the state after its motions.
 
-1. On the PR, the `motions` workflow forks the script's network with Anvil, prints the Safe transaction, runs
-   `enactOnNode()` and then the regression action on that fork: the fork suites and the state test. Until the
-   markets the script activates have records, the Safe transaction and the enactment end with a notice
-   (`NothingToActivate`).
+1. On the PR, the `motions` workflow forks the script's network with Anvil, prints the Safe transaction, enacts every
+   pending script of the network there as one set with `PendingMotions.s.sol`'s `enactOnNode()`, and then runs the
+   regression action on that fork: the fork suites and the state test. Until the markets the script activates have
+   records, the Safe transaction ends with a notice (`NothingToActivate`) and the set leaves the script out.
 2. After review, the trusted caller's Safe transaction is printed from the PR:
 
    ```sh
@@ -189,10 +189,13 @@ without a record fails with `NothingToActivate`.
 `test/state/<Network>State.t.sol` holds the network's expected current state, written by hand. Update it in the change
 that moves that state: a deployment, an activation or a vote. Review addresses, proxy implementations, Safe membership
 and thresholds, roles and approved motion parameters against their sources, not against the chain. Its `setUp` first
-enacts in process the motions of each script in `script/motions/<network>/pending/`: the motions in flight, else new
-ones from the trusted caller, with the Preseeder dealt what the preseeds of new activations lack. A script whose
-markets have no record yet, or whose markets are all on the core, is skipped: until its records, the suite deploys
-each such market from its script and activates them by their motions in one objection window. Run it with
+enacts in process the scripts in `script/motions/<network>/pending/` as one set, through `PendingMotions`, as their
+Safe transactions create them on one day: the motions in flight, else new ones from their factories' trusted callers,
+then one objection window, with the Preseeder dealt what the preseeds of new activations lack. A script whose markets
+have no record yet, that pins motion ids none of which is in flight, or whose markets are all on the core, is left
+out: until its records, the suite deploys each such market from its script and activates them by their motions in
+one objection window, after the set's. A fork marked with the set enacts nothing again: the `motions` workflow's
+fork, where `enactOnNode()` enacted it. Run it with
 `forge build && forge test --match-path test/state/<Network>State.t.sol --fork-url <rpc> -vv`. The `state-mate/`
 configs are no longer run.
 The Diffyscan configs are `diffyscan/<network>/<package>.yaml`.

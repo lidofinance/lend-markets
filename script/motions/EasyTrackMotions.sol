@@ -76,8 +76,9 @@ struct MotionSafeTransaction {
 
 /// @notice A motion's life on Easy Track: the trusted caller's Safe transaction that creates a set of motions, the
 ///         motions of the set in flight, and their creation and enactment, in process with cheatcodes or on an Anvil
-///         node over its RPC. A set's motions share their trusted caller, are created together, wait out one
-///         objection window and are enacted in order.
+///         node over its RPC. The motions of a Safe transaction share their trusted caller. A set's motions are
+///         created together, each by its factory's trusted caller, wait out one objection window and are enacted in
+///         order.
 library EasyTrackMotions {
     Vm private constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
@@ -101,7 +102,7 @@ library EasyTrackMotions {
     /// @notice The safeTxHash computed here differs from the Safe's own `getTransactionHash`.
     error SafeTxHashDiffers(bytes32 computed, bytes32 safes);
 
-    /// @notice The trusted caller that every motion of the set shares.
+    /// @notice The trusted caller that every motion of a Safe transaction shares.
     function trustedCaller(Motion[] memory motions) internal view returns (address caller) {
         caller = IEVMScriptFactory(motions[0].factory).trustedCaller();
         for (uint256 i = 1; i < motions.length; ++i) {
@@ -217,8 +218,8 @@ library EasyTrackMotions {
         }
     }
 
-    /// @notice Enacts the set in process: the motions in flight with its calldata, else new ones from the trusted
-    ///         caller, then the objection window, then each motion in order.
+    /// @notice Enacts the set in process: the motions in flight with its calldata, else new ones from their factories'
+    ///         trusted callers, then the objection window, then each motion in order.
     function enactInProcess(IEasyTrack easyTrack, Motion[] memory motions) internal returns (uint256[] memory ids) {
         return enactInProcess(easyTrack, motions, inFlight(easyTrack, motions));
     }
@@ -228,19 +229,29 @@ library EasyTrackMotions {
         internal
         returns (uint256[] memory)
     {
-        address caller = trustedCaller(motions);
+        (address[] memory factories, bytes[] memory calldatas) = _split(motions);
+        return enactInProcess(easyTrack, factories, calldatas, ids);
+    }
+
+    /// @notice {enactInProcess} of the motions of `factories` with `calldatas`, and `ids` from {inFlight}.
+    function enactInProcess(
+        IEasyTrack easyTrack,
+        address[] memory factories,
+        bytes[] memory calldatas,
+        uint256[] memory ids
+    ) internal returns (uint256[] memory) {
         uint256 end;
-        for (uint256 i; i < motions.length; ++i) {
+        for (uint256 i; i < factories.length; ++i) {
             if (ids[i] == 0) {
-                vm.prank(caller);
-                ids[i] = easyTrack.createMotion(motions[i].factory, motions[i].motionCalldata);
+                vm.prank(IEVMScriptFactory(factories[i]).trustedCaller());
+                ids[i] = easyTrack.createMotion(factories[i], calldatas[i]);
             }
             IEasyTrack.MotionRecord memory motion = easyTrack.getMotion(ids[i]);
             if (motion.startDate + motion.duration > end) end = motion.startDate + motion.duration;
         }
         if (block.timestamp <= end) vm.warp(end + 1);
-        for (uint256 i; i < motions.length; ++i) {
-            easyTrack.enactMotion(ids[i], motions[i].motionCalldata);
+        for (uint256 i; i < factories.length; ++i) {
+            easyTrack.enactMotion(ids[i], calldatas[i]);
         }
         return ids;
     }
@@ -258,24 +269,35 @@ library EasyTrackMotions {
         internal
         returns (uint256[] memory)
     {
-        address caller = trustedCaller(motions);
+        (address[] memory factories, bytes[] memory calldatas) = _split(motions);
+        return enactOnNode(easyTrack, factories, calldatas, ids);
+    }
+
+    /// @notice {enactOnNode} of the motions of `factories` with `calldatas`, and `ids` from {inFlight}.
+    function enactOnNode(
+        IEasyTrack easyTrack,
+        address[] memory factories,
+        bytes[] memory calldatas,
+        uint256[] memory ids
+    ) internal returns (uint256[] memory) {
         // Anvil answers a send before it mines it; each send is mined by hand, so the next read sees it.
         _rpc("anvil_setAutomine", "[false]");
-        _fundOnNode(caller);
         _fundOnNode(ENACTOR);
         uint256[] memory before = _motionIdsOnNode(easyTrack);
         uint256 creating;
-        for (uint256 i; i < motions.length; ++i) {
+        for (uint256 i; i < factories.length; ++i) {
             if (ids[i] != 0) continue;
-            _sendOnNode(caller, address(easyTrack), createCall(motions[i]));
+            address caller = IEVMScriptFactory(factories[i]).trustedCaller();
+            _fundOnNode(caller);
+            _sendOnNode(
+                caller, address(easyTrack), abi.encodeCall(IEasyTrack.createMotion, (factories[i], calldatas[i]))
+            );
             ++creating;
         }
         if (creating != 0) assignCreated(ids, before, _motionIdsOnNode(easyTrack));
         _passObjectionWindowOnNode(easyTrack, ids);
-        for (uint256 i; i < motions.length; ++i) {
-            _sendOnNode(
-                ENACTOR, address(easyTrack), abi.encodeCall(IEasyTrack.enactMotion, (ids[i], motions[i].motionCalldata))
-            );
+        for (uint256 i; i < factories.length; ++i) {
+            _sendOnNode(ENACTOR, address(easyTrack), abi.encodeCall(IEasyTrack.enactMotion, (ids[i], calldatas[i])));
         }
         uint256[] memory remaining = _motionIdsOnNode(easyTrack);
         for (uint256 i; i < ids.length; ++i) {
@@ -303,6 +325,18 @@ library EasyTrackMotions {
         }
         for (uint256 i; i < ids.length; ++i) {
             if (ids[i] == 0) revert MotionNotCreated(i);
+        }
+    }
+
+    function _split(Motion[] memory motions)
+        private
+        pure
+        returns (address[] memory factories, bytes[] memory calldatas)
+    {
+        factories = new address[](motions.length);
+        calldatas = new bytes[](motions.length);
+        for (uint256 i; i < motions.length; ++i) {
+            (factories[i], calldatas[i]) = (motions[i].factory, motions[i].motionCalldata);
         }
     }
 

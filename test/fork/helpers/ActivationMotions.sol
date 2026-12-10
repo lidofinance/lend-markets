@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity 0.8.36;
 
-import {Test, Vm} from "forge-std/Test.sol";
+import {Test} from "forge-std/Test.sol";
 
 import {ILidoLend} from "@lido-lend/src/interfaces/ILidoLend.sol";
-import {MarketParams} from "@lido-lend/src/interfaces/IMorpho.sol";
-import {MarketParamsLib} from "@lido-lend/src/libraries/MarketParamsLib.sol";
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
@@ -22,6 +20,7 @@ import {
     Motion
 } from "../../../script/motions/EasyTrackMotions.sol";
 import {MotionBase} from "../../../script/motions/MotionBase.s.sol";
+import {PendingMotions} from "../../../script/motions/PendingMotions.s.sol";
 
 /// @dev The Easy Track activation factory, which names the Preseeder whose balance seeds a market its motion creates.
 interface IActivateMarketFactory is IEVMScriptFactory {
@@ -37,8 +36,6 @@ interface ILidoLendPreseeder {
 ///         a test creates, the motions of the markets a test deploys, and the network's pending motion scripts enacted
 ///         in process.
 abstract contract ActivationMotions is Test {
-    using MarketParamsLib for MarketParams;
-
     /// @dev The address that every script of {_deployMarket} runs from.
     address private constant MARKET_SENDER = address(uint160(uint256(keccak256("ActivationMotions.marketSender"))));
 
@@ -108,59 +105,13 @@ abstract contract ActivationMotions is Test {
         delete _toActivate;
     }
 
-    /// @notice Enacts in process the motions of each script in `script/motions/<network>/pending/`: the motions in
-    ///         flight, else new ones from the trusted caller, with the Preseeder dealt what the preseeds of new
-    ///         activations lack. A script whose markets have no record yet, or whose activations' markets are all on
-    ///         the core, is skipped.
+    /// @notice Enacts in process the pending motion scripts of `network`, the fork's, as one set (see
+    ///         {PendingMotions}), with the Preseeder dealt what the preseeds of the set's new activations lack.
     function _enactPendingMotions(string memory network) internal {
-        string memory folder = string.concat("script/motions/", network, "/pending");
-        if (!vm.exists(folder)) return;
-        Vm.DirEntry[] memory files = vm.readDir(folder);
-        for (uint256 i; i < files.length; ++i) {
-            string[] memory path = vm.split(files[i].path, "/");
-            string memory file = path[path.length - 1];
-            if (files[i].isDir || vm.indexOf(file, ".s.sol") == type(uint256).max) continue;
-            // The tests' build leaves out the scripts: the script's one contract comes from `forge build`'s artifact.
-            Vm.DirEntry[] memory artifacts = vm.readDir(string.concat("out/", file));
-            if (artifacts.length != 1) revert(string.concat("one artifact expected in out/", file));
-            _enactPending(MotionBase(vm.deployCode(artifacts[0].path)));
-        }
-    }
-
-    function _enactPending(MotionBase motion) private {
-        address[] memory factories;
-        bytes[] memory calldatas;
-        uint256[] memory ids;
-        try motion.getMotions() returns (address[] memory f, bytes[] memory c, uint256[] memory found) {
-            (factories, calldatas, ids) = (f, c, found);
-        } catch (bytes memory reason) {
-            if (bytes4(reason) == DeployMarketBase.NothingToActivate.selector) return;
-            assembly ("memory-safe") {
-                revert(add(reason, 32), mload(reason))
-            }
-        }
-
-        address activation = RecordedProtocol.activateMarketFactory();
-        ILidoLend core = ILidoLend(RecordedProtocol.current().core);
-        uint256 activations;
-        uint256 created;
-        uint256 creating;
-        for (uint256 i; i < factories.length; ++i) {
-            if (factories[i] != activation) continue;
-            ++activations;
-            if (core.market(abi.decode(calldatas[i], (ActivationParams)).marketParams.id()).lastUpdate != 0) ++created;
-            else if (ids[i] == 0) ++creating;
-        }
-        if (activations != 0 && created == activations) return;
-
-        ActivationParams[] memory own = new ActivationParams[](creating);
-        uint256 n;
-        for (uint256 i; i < factories.length; ++i) {
-            if (factories[i] != activation || ids[i] != 0) continue;
-            ActivationParams memory a = abi.decode(calldatas[i], (ActivationParams));
-            if (core.market(a.marketParams.id()).lastUpdate == 0) own[n++] = a;
-        }
-        _dealPreseeds(own);
-        motion.enactInProcess();
+        PendingMotions pending = new PendingMotions();
+        assertEq(pending.network(), network, "the fork's network");
+        MotionBase[] memory scripts = pending.scripts();
+        _dealPreseeds(pending.newActivations(scripts));
+        pending.enactInProcess(scripts);
     }
 }

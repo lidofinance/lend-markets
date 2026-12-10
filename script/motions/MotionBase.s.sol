@@ -20,8 +20,9 @@ import {
 ///           an unregistered factory, and motions already created, pinned or in flight, so that a second transaction
 ///           would not create them again.
 ///         - `findOnChain` prints the motions in flight.
-///         - `enactOnNode` enacts them on an Anvil fork the script runs against, for CI, and `enactInProcess` on the
-///           fork of a test; with ids given, both fail unless exactly those motions are in flight.
+///         - `enactOnNode` enacts them on an Anvil fork the script runs against, and `enactInProcess` on the fork of a
+///           test; with ids given, both fail unless exactly those motions are in flight. CI enacts every pending script
+///           of the network as one set, with `PendingMotions`.
 abstract contract MotionBase is Script {
     error WrongChain(uint256 expected, uint256 actual);
     /// @notice The script gives motion `motionId` for its motion `index`, but the motion in flight for it is `found`.

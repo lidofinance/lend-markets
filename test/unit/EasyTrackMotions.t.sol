@@ -40,6 +40,32 @@ contract TrustedCallerFactory {
     }
 }
 
+/// @dev An Easy Track that keeps each motion's creator and start, and enacts a motion only once its window has passed.
+contract WindowEasyTrack {
+    uint256 public constant DURATION = 3 days;
+
+    mapping(uint256 motionId => IEasyTrack.MotionRecord) internal _motions;
+    mapping(uint256 motionId => bool) public enacted;
+    uint256 internal _lastId;
+
+    function createMotion(address factory, bytes calldata) external returns (uint256 motionId) {
+        motionId = ++_lastId;
+        IEasyTrack.MotionRecord storage m = _motions[motionId];
+        (m.id, m.evmScriptFactory, m.creator, m.duration, m.startDate) =
+        (motionId, factory, msg.sender, DURATION, block.timestamp);
+    }
+
+    function getMotion(uint256 motionId) external view returns (IEasyTrack.MotionRecord memory) {
+        return _motions[motionId];
+    }
+
+    function enactMotion(uint256 motionId, bytes calldata) external {
+        IEasyTrack.MotionRecord memory m = _motions[motionId];
+        require(block.timestamp > m.startDate + m.duration, "objection window");
+        enacted[motionId] = true;
+    }
+}
+
 /// @notice How the motions of a set are found among those in flight, whatever their order, and how their trusted
 ///         caller's Safe transaction is built: a call to Easy Track for one motion, a MultiSend batch for several.
 contract EasyTrackMotionsTest is Test {
@@ -165,6 +191,31 @@ contract EasyTrackMotionsTest is Test {
             abi.encodeWithSelector(EasyTrackMotions.SafeTxHashDiffers.selector, computed, bytes32(uint256(2)))
         );
         this.safeHashesOf(t, 7);
+    }
+
+    // ---
+    // ENACTMENT IN PROCESS
+    // ---
+
+    /// @dev Motions of factories with other trusted callers, one in flight and one new: the new one is created by its
+    ///      own factory's trusted caller, and both are enacted once the new one's window has passed.
+    function test_enactInProcess_eachFromItsTrustedCaller_inOneWindow() public {
+        WindowEasyTrack easyTrack = new WindowEasyTrack();
+        vm.prank(SAFE);
+        uint256 inFlight = easyTrack.createMotion(factory, "");
+        skip(1 days);
+        uint256 created = block.timestamp;
+        Motion[] memory motions = new Motion[](2);
+        (motions[0], motions[1]) = (_motion(_params()), _motion(_params()));
+        motions[1].factory = address(new TrustedCallerFactory(address(0xB0B)));
+
+        uint256[] memory ids =
+            EasyTrackMotions.enactInProcess(IEasyTrack(address(easyTrack)), motions, _ids(inFlight, 0));
+
+        assertEq(ids[0], inFlight, "the motion in flight");
+        assertEq(easyTrack.getMotion(ids[1]).creator, address(0xB0B), "from its factory's trusted caller");
+        assertEq(block.timestamp, created + easyTrack.DURATION() + 1, "one window, from the new motion's start");
+        assertTrue(easyTrack.enacted(ids[0]) && easyTrack.enacted(ids[1]), "both enacted");
     }
 
     // ---

@@ -91,7 +91,7 @@ Output:
     - Run the `test/deployment/` file you added tests to, into `logs/deployment-test.log` → expect 0 failed.
     - Run [references/fork-check.md](references/fork-check.md) with the deployer, saving into `launch/<network>-<slugs>/saved/` and `logs/`, and fund a Preseeder shortfall on the fork.
     - After the fork check, read the gas price into `logs/funds.log` → the funding, as launch.md stage 1 item 4 computes it.
-11. **Report and PR description.** Write both by [references/report.md](references/report.md); the report has the sections of stage `P`. A Preseeder shortfall is its ⚠️ row: a person funds it before stage 2's records push. The PR description says that «merge gate, no pending motions» stays red until stage 5, and that until the records commit «enact the pending motion on a fork + regression» skips the Safe transaction and the enactment with a notice, while its state test deploys and activates the markets.
+11. **Report and PR description.** Write both by [references/report.md](references/report.md); the report has the sections of stage `P`. A Preseeder shortfall is its ⚠️ row: a person funds it before stage 2's records push. The PR description says that «merge gate, no pending motions» stays red until stage 5, and that until the records commit «enact the pending motion on a fork + regression» skips the Safe transaction with a notice and leaves the script out of the enactment, while its state test deploys and activates the markets.
 12. **Hand off.** Pack the archive (SKILL.md, Archive). Then print, last, as Markdown outside a code block, and wait for nothing:
     ````markdown
     **Next steps**
