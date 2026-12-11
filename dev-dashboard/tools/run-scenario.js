@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Headless replay of a dashboard scenario JSON against a throwaway anvil — the same steps the browser `script`
 // tab runs, but in node, so a scenario can be validated end-to-end (it halts on the first failing step exactly
-// like the UI). Deploy steps shell out to the same `script/Devnet.s.sol` the server uses; every other step is a
+// like the UI). Deploy steps shell out to the same `script/DeployLocal.s.sol` the server uses; every other step is a
 // direct ethers call mirroring the browser ACTIONS.
 //
 // Usage: node dev-dashboard/tools/run-scenario.js [scenario.json] [--rpc http://127.0.0.1:8546] [--keep]
@@ -13,7 +13,7 @@ const { spawn, spawnSync } = require("child_process");
 const { ethers } = require(path.join(__dirname, "..", "node_modules", "ethers"));
 
 const REPO = path.join(__dirname, "..", "..");
-const SCRIPT = "script/Devnet.s.sol";
+const SCRIPT = "script/DeployLocal.s.sol";
 const argv = process.argv.slice(2);
 function flag(n) { return argv.includes("--" + n); }
 function opt(n, d) { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : d; }
@@ -26,18 +26,17 @@ const RPC = opt("rpc", FROM_SERVER ? "http://127.0.0.1:8545" : "http://127.0.0.1
 const PORT = new URL(RPC).port || "8546";
 const http = require("http");
 function httpGetJson(url) { return new Promise((res, rej) => { http.get(url, r => { let d = ""; r.on("data", c => d += c); r.on("end", () => { try { res(JSON.parse(d)); } catch (e) { rej(e); } }); }).on("error", rej); }); }
-const ADMIN_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"; // anvil #0
 const ADMIN = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 
 // ── ABIs (subset used by the scenario) ──
 const MP = "(address,address,address,address,uint256)";
 const ERC20 = ["function balanceOf(address) view returns (uint256)", "function decimals() view returns (uint8)", "function approve(address,uint256) returns (bool)", "function allowance(address,address) view returns (uint256)"];
 const VAULT = ["function deposit(uint256,address) returns (uint256)", "function withdraw(uint256,address,address) returns (uint256)", "function redeem(uint256,address,address) returns (uint256)", "function maxWithdraw(address) view returns (uint256)", "function balanceOf(address) view returns (uint256)", "function totalAssets() view returns (uint256)", "function totalSupply() view returns (uint256)", "function convertToAssets(uint256) view returns (uint256)", "function fallbackExit(uint256,address,address,uint256)", "function settle(uint256,address[],address,address)"];
-const CORE = ["function supply(" + MP + ",uint256,uint256,address,bytes) returns (uint256,uint256)", "function withdraw(" + MP + ",uint256,uint256,address,address) returns (uint256,uint256)", "function supplyCollateral(" + MP + ",uint256,address,bytes)", "function borrow(" + MP + ",uint256,uint256,address,address) returns (uint256,uint256)", "function repay(" + MP + ",uint256,uint256,address,bytes) returns (uint256,uint256)", "function withdrawCollateral(" + MP + ",uint256,address,address)", "function liquidate(" + MP + ",address,uint256,uint256,bytes) returns (uint256,uint256)", "function position(bytes32,address) view returns (uint256 supplyShares, uint128 borrowShares, uint128 collateral)", "function market(bytes32) view returns (uint128 totalSupplyAssets, uint128 totalSupplyShares, uint128 totalBorrowAssets, uint128 totalBorrowShares, uint128 lastUpdate, uint128 fee)"];
-const CTLCFG = ["function setSupplyCap(uint256)", "function grantInstantActivation(address)", "function setSettlementLtv(uint256)", "function pauseFor(uint256)", "function resume()"];
-const ADAPTIVE = ["function setMarketCurveParams(" + MP + ",(int256,int256,int256,int256,int256,int256,uint256))"];
+const CORE = ["function supply(" + MP + ",uint256,uint256,address,bytes) returns (uint256,uint256)", "function withdraw(" + MP + ",uint256,uint256,address,address) returns (uint256,uint256)", "function supplyCollateral(" + MP + ",uint256,address,bytes)", "function borrow(" + MP + ",uint256,uint256,address,address) returns (uint256,uint256)", "function repay(" + MP + ",uint256,uint256,address,bytes) returns (uint256,uint256)", "function withdrawCollateral(" + MP + ",uint256,address,address)", "function liquidate(" + MP + ",address,uint256,uint256,bytes) returns (uint256,uint256)", "function position(bytes32,address) view returns (uint256 supplyShares, uint128 borrowShares, uint128 collateral)", "function market(bytes32) view returns (uint128 totalSupplyAssets, uint128 totalSupplyShares, uint128 totalBorrowAssets, uint128 totalBorrowShares, uint128 lastUpdate, uint128 fee)", "function idToMarketParams(bytes32) view returns (address loanToken, address collateralToken, address oracle, address irm, uint256 lltv)"];
+const CTLCFG = ["function setSupplyCap(uint256)", "function setInstantActivation(address,bool)", "function setSettlementLtv(uint256)", "function pauseFor(uint256)", "function resume()"];
+const ACL = ["function hasRole(bytes32,address) view returns (bool)", "function getRoleMember(bytes32,uint256) view returns (address)", "function getRoleMemberCount(bytes32) view returns (uint256)"];
 const ORACLE = ["function price() view returns (uint256)", "function setPrice(uint256)"];
-const GUARDIAN = ["function flag(bytes32,address,address[])", "function unflag(bytes32,address,address[])", "function suspect(bytes32,address,address[])", "function unsuspect(bytes32,address,address[])", "function ban(bytes32,address)", "function unban(bytes32,address)", "function addGuardian(address)", "function setDelegate(address)", "function setQuorum(uint256)", "function setSuspectWindow(uint256)", "function getOpinion(bytes32,address) view returns (bool banned, uint256 strikeCount, uint256 suspectCount, uint256 suspectExpiryTimestamp, uint256 quorumFrontierTimestamp)"];
+const GUARDIAN = ["function flag(bytes32,address,address[])", "function unflag(bytes32,address,address[])", "function suspect(bytes32,address,address[])", "function unsuspect(bytes32,address,address[])", "function ban(bytes32,address)", "function unban(bytes32,address)", "function addGuardian(address)", "function setDelegate(address)", "function setQuorum(uint256)", "function setSuspectWindow(uint256)", "function heartbeat(address,(bytes32,uint40,uint40),bytes)", "function getGuardians() view returns (address[] guardians, address[] delegates)", "function getOpinion(bytes32,address) view returns (bool banned, uint256 strikeCount, uint256 suspectCount, uint256 suspectExpiryTimestamp, uint256 quorumFrontierTimestamp)"];
 
 // error interface (decode custom-error selectors to names) — built from the forge artifacts
 function buildErrIface() {
@@ -51,7 +50,7 @@ function decodeErr(data) { if (typeof data !== "string" || !/^0x[0-9a-fA-F]{8}/.
 
 // ── state ──
 let provider, anvilProc;
-const state = { core: null, guardian: null, tokens: [], markets: [] };
+const state = { core: null, guardian: null, protocol: null, tokens: [], markets: [] };
 let cur = -1;
 const dec = {}; // token address -> decimals
 
@@ -76,6 +75,14 @@ async function signerFor(addr) {
     signers[a] = s;
   }
   return signers[a];
+}
+// a role-gated step runs as `from` when it holds the role, else as the role's first holder, impersonated: mostly the
+// owner facade, the steward dashboard or the CircuitBreaker, whose own access checks are skipped
+async function asRole(contract, role, from) {
+  const c = new ethers.Contract(contract, ACL, provider); const id = ethers.id(role);
+  if (from && await c.hasRole(id, ethers.getAddress(from))) return signerFor(from);
+  if (await c.getRoleMemberCount(id) === 0n) throw new Error("no account holds " + role);
+  return signerFor(await c.getRoleMember(id, 0n));
 }
 async function ensureApprove(token, owner, spender) {
   const t = new ethers.Contract(token, ERC20, await signerFor(owner));
@@ -103,9 +110,10 @@ async function lastScanned() {
   return [blk.hash, n, parseInt(blk.timestamp, 16)];
 }
 
-// ── forge deploy (same script the server uses) ──
+// ── forge deploy (same script the server uses; it signs with the keys of the roles it plays, and forge's estimate,
+//    made with every call in one block, gets headroom for anvil's block per call) ──
 function forge(sigArgs) {
-  const args = ["script", SCRIPT, "--rpc-url", RPC, "--broadcast", "--private-key", ADMIN_KEY, ...sigArgs];
+  const args = ["script", SCRIPT, "--rpc-url", RPC, "--broadcast", "--gas-estimate-multiplier", "200", ...sigArgs];
   const r = spawnSync("forge", args, { cwd: REPO, encoding: "utf8" });
   if (r.status !== 0) throw new Error("forge failed:\n" + (r.stderr || r.stdout || "").slice(-2000));
   const d = {};
@@ -115,17 +123,29 @@ function forge(sigArgs) {
   }
   return d;
 }
+// a market from DeployLocal's labels; its params come from the core
+async function marketOf(d) {
+  const mp2 = await new ethers.Contract(state.core, CORE, provider).idToMarketParams(d.marketId);
+  return { core: state.core, loanToken: mp2.loanToken, collateralToken: mp2.collateralToken, lltv: mp2.lltv.toString(), oracle: mp2.oracle, guardianSignals: d.guardianSignals, irm: mp2.irm, adaptive: state.protocol.adaptiveCurveIrm, controller: d.controller, vault: d.vault, marketId: d.marketId };
+}
 
 // ── action handlers (mirror public/index.html ACTIONS) ──
 const A = {
-  deployCore: async () => { const d = forge(["--sig", "deployCore()"]); state.core = d.core; state.guardian = d.guardianSignals; },
+  // the stack: the protocol, exit books, mock WETH/stETH/wstETH, the bundler and the WETH/wstETH market
+  deployCore: async () => {
+    const d = forge(["--sig", "run()"]); state.core = d.core; state.guardian = d.guardianSignals;
+    state.protocol = { factory: d.factory, adaptiveCurveIrm: d.adaptiveCurveIrm, irmConfigFactory: d.irmConfigFactory };
+    state.tokens.push({ address: d.weth, symbol: "WETH", decimals: 18 }, { address: d.stEth, symbol: "stETH", decimals: 18 }, { address: d.wstEth, symbol: "wstETH", decimals: 18 });
+    state.markets.push(await marketOf(d)); cur = state.markets.length - 1;
+  },
   deployToken: async (p) => { const d = forge(["--sig", "deployToken(string,uint8)", String(p.symbol), String(p.decimals)]); state.tokens.push({ address: d.token, symbol: String(p.symbol), decimals: Number(p.decimals) }); },
   createMarket: async (p) => {
     const loan = tokBySymbol(p.loan)?.address || p.loan, coll = tokBySymbol(p.collateral)?.address || p.collateral;
     const ld = await decimals(loan), cd = await decimals(coll);
-    const price = ethers.parseUnits(String(p.price), 36 + ld - cd), lltv = ethers.parseUnits(String(p.lltv), 18), minA = ethers.parseUnits(String(p.minActivation), cd);
-    const d = forge(["--sig", "createMarket(address,address,address,address,uint256,uint256,uint128)", state.core, state.guardian, loan, coll, price.toString(), lltv.toString(), minA.toString()]);
-    state.markets.push({ core: state.core, loanToken: loan, collateralToken: coll, lltv: lltv.toString(), oracle: d.oracle, guardianSignals: state.guardian, irm: d.irm, adaptive: d.adaptive, controller: d.controller, vault: d.vault, marketId: d.marketId });
+    const price = ethers.parseUnits(String(p.price), 36 + ld - cd), lltv = ethers.parseUnits(String(p.lltv), 18), cap = ethers.parseUnits(String(p.supplyCap || 0), ld);
+    const pr = state.protocol;
+    const d = forge(["--sig", "createMarket(address,address,address,address,address,uint256,uint256,uint256)", pr.factory, pr.adaptiveCurveIrm, pr.irmConfigFactory, loan, coll, price.toString(), lltv.toString(), cap.toString()]);
+    state.markets.push(await marketOf(d));
     cur = state.markets.length - 1;
   },
   selectMarket: async (p) => { cur = Number(p.index); },
@@ -135,12 +155,11 @@ const A = {
   setPrice: async (p) => { const mk = m(); await (await new ethers.Contract(mk.oracle, ORACLE, await signerFor(p.from || ADMIN)).setPrice(ethers.parseUnits(String(p.price), await oracleScale(mk)))).wait(); },
   bumpPrice: async (p) => { const mk = m(); const o = new ethers.Contract(mk.oracle, ORACLE, await signerFor(p.from || ADMIN)); const cur2 = await o.price(); const bps = BigInt(Math.round(Number(p.pct) * 100)); await (await o.setPrice(cur2 * (10000n + bps) / 10000n)).wait(); },
   crashPrice: async (p) => { await A.bumpPrice({ pct: (p && p.pct !== undefined) ? p.pct : -50, from: p.from }); },
-  setCurveParams: async (p) => { const mk = m(); await (await new ethers.Contract(mk.adaptive, ADAPTIVE, await signerFor(p.from || ADMIN)).setMarketCurveParams(mp(mk), p.values.map(v => BigInt(String(v).includes("e") ? Number(v) : v)))).wait(); },
-  setSupplyCap: async (p) => { const mk = m(); const d2 = await decimals(mk.loanToken); const cap = Number(p.cap) === 0 ? 0n : ethers.parseUnits(String(p.cap), d2); await (await new ethers.Contract(mk.controller, CTLCFG, await signerFor(p.from || ADMIN)).setSupplyCap(cap)).wait(); },
-  grantInstantActivation: async (p) => { const mk = m(); await (await new ethers.Contract(mk.controller, CTLCFG, await signerFor(p.from || ADMIN)).grantInstantActivation(ethers.getAddress(p.caller))).wait(); },
+  setSupplyCap: async (p) => { const mk = m(); const d2 = await decimals(mk.loanToken); const cap = Number(p.cap) === 0 ? 0n : ethers.parseUnits(String(p.cap), d2); await (await new ethers.Contract(mk.controller, CTLCFG, await asRole(mk.controller, "MANAGER_ROLE", p.from)).setSupplyCap(cap)).wait(); },
+  grantInstantActivation: async (p) => { const mk = m(); await (await new ethers.Contract(mk.controller, CTLCFG, await asRole(mk.controller, "MANAGER_ROLE", p.from)).setInstantActivation(ethers.getAddress(p.caller), true)).wait(); },
   setSettlementLtv: async (p) => { const mk = m(); await (await new ethers.Contract(mk.controller, CTLCFG, await signerFor(p.from)).setSettlementLtv(ethers.parseUnits(String(p.ltv), 18))).wait(); },
-  marketPause: async (p) => { const mk = m(); await (await new ethers.Contract(mk.controller, CTLCFG, await signerFor(p.from || ADMIN)).pauseFor(BigInt(p.seconds))).wait(); },
-  marketResume: async (p) => { const mk = m(); await (await new ethers.Contract(mk.controller, CTLCFG, await signerFor(p.from || ADMIN)).resume()).wait(); },
+  marketPause: async (p) => { const mk = m(); await (await new ethers.Contract(mk.controller, CTLCFG, await asRole(mk.controller, "PAUSER_ROLE", p.from)).pauseFor(BigInt(p.seconds))).wait(); },
+  marketResume: async (p) => { const mk = m(); await (await new ethers.Contract(mk.controller, CTLCFG, await asRole(mk.controller, "RESUMER_ROLE", p.from)).resume()).wait(); },
   deposit: async (p) => { const mk = m(); const d2 = await decimals(mk.loanToken); const assets = ethers.parseUnits(String(p.amount), d2); await ensureApprove(mk.loanToken, p.from, mk.vault); await (await new ethers.Contract(mk.vault, VAULT, await signerFor(p.from)).deposit(assets, p.from)).wait(); },
   withdrawMax: async (p) => { const mk = m(); const v = new ethers.Contract(mk.vault, VAULT, await signerFor(p.from)); const max = await v.maxWithdraw(p.from); if (max === 0n) return; await (await v.withdraw(max, p.from, p.from)).wait(); },
   fallbackExit: async (p) => { const mk = m(); await (await new ethers.Contract(mk.vault, VAULT, await signerFor(p.from)).fallbackExit(ethers.parseUnits(String(p.shares), 18), p.from, p.from, BigInt(p.maxIterations || 10))).wait(); },
@@ -151,17 +170,20 @@ const A = {
   borrow: async (p) => { const mk = m(); const d2 = await decimals(mk.loanToken); await (await new ethers.Contract(mk.core, CORE, await signerFor(p.from)).borrow(mp(mk), ethers.parseUnits(String(p.amount), d2), 0n, p.from, p.from)).wait(); },
   repayAll: async (p) => { const mk = m(); const c = new ethers.Contract(mk.core, CORE, await signerFor(p.from)); const pos = await c.position(mk.marketId, p.from); if (pos.borrowShares === 0n) return; await ensureApprove(mk.loanToken, p.from, mk.core); await (await c.repay(mp(mk), 0n, pos.borrowShares, p.from, "0x")).wait(); },
   withdrawCollateral: async (p) => { const mk = m(); const d2 = await decimals(mk.collateralToken); await (await new ethers.Contract(mk.core, CORE, await signerFor(p.from)).withdrawCollateral(mp(mk), ethers.parseUnits(String(p.amount), d2), p.from, p.from)).wait(); },
+  withdrawCollateralAll: async (p) => { const mk = m(); const c = new ethers.Contract(mk.core, CORE, await signerFor(p.from)); const pos = await c.position(mk.marketId, p.from); if (pos.collateral === 0n) return; await (await c.withdrawCollateral(mp(mk), pos.collateral, p.from, p.from)).wait(); },
   liquidateMax: async (p) => { const mk = m(); const c = new ethers.Contract(mk.core, CORE, await signerFor(p.from)); const v = new ethers.Contract(mk.vault, VAULT, provider); const b = ethers.getAddress(p.borrower); const pos = await c.position(mk.marketId, b); if (pos.collateral === 0n) throw new Error("no collateral to seize"); const before = await c.market(mk.marketId); const ppsB = await v.convertToAssets(ethers.parseUnits("1", 18)); await ensureApprove(mk.loanToken, p.from, mk.core); await (await c.liquidate(mp(mk), b, pos.collateral, 0n, "0x")).wait(); const after = await c.market(mk.marketId); const pz = await c.position(mk.marketId, b); const ppsA = await v.convertToAssets(ethers.parseUnits("1", 18)); log(`  BAD-DEBT: seized all collateral of ${b.slice(0, 10)}; residual borrowShares ${pos.borrowShares}->${pz.borrowShares} (written off), totalBorrowAssets -${ethers.formatEther(before.totalBorrowAssets - after.totalBorrowAssets)} WETH, vault pps ${ethers.formatEther(ppsB)}->${ethers.formatEther(ppsA)}`); },
-  addGuardian: async (p) => { const mk = m(); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await signerFor(p.from || ADMIN)).addGuardian(ethers.getAddress(p.address))).wait(); },
+  addGuardian: async (p) => { const mk = m(); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await asRole(mk.guardianSignals, "MANAGER_ROLE", p.from)).addGuardian(ethers.getAddress(p.address))).wait(); },
   setDelegate: async (p) => { const mk = m(); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await signerFor(p.from)).setDelegate(ethers.getAddress(p.delegate))).wait(); },
-  setQuorum: async (p) => { const mk = m(); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await signerFor(p.from || ADMIN)).setQuorum(BigInt(p.n))).wait(); },
-  setSuspectWindow: async (p) => { const mk = m(); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await signerFor(p.from || ADMIN)).setSuspectWindow(BigInt(p.n))).wait(); },
+  setQuorum: async (p) => { const mk = m(); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await asRole(mk.guardianSignals, "MANAGER_ROLE", p.from)).setQuorum(BigInt(p.n))).wait(); },
+  // every guardian reports the latest block, a past block once its heartbeat is mined
+  heartbeat: async () => { const mk = m(); const g = new ethers.Contract(mk.guardianSignals, GUARDIAN, provider); const b = await provider.getBlock("latest"); const { guardians } = await g.getGuardians(); for (const a of guardians) await (await g.connect(await signerFor(a)).heartbeat(a, [b.hash, b.number, b.timestamp], "0x")).wait(); },
+  setSuspectWindow: async (p) => { const mk = m(); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await asRole(mk.guardianSignals, "MANAGER_ROLE", p.from)).setSuspectWindow(BigInt(p.n))).wait(); },
   flag: async (p) => { const mk = m(); const onBehalf = ethers.getAddress(p.onBehalf || p.from); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await signerFor(p.from)).flag(mk.marketId, onBehalf, [ethers.getAddress(p.account)])).wait(); },
   unflag: async (p) => { const mk = m(); const onBehalf = ethers.getAddress(p.onBehalf || p.from); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await signerFor(p.from)).unflag(mk.marketId, onBehalf, [ethers.getAddress(p.account)])).wait(); },
   suspect: async (p) => { const mk = m(); const onBehalf = ethers.getAddress(p.onBehalf || p.from); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await signerFor(p.from)).suspect(mk.marketId, onBehalf, [ethers.getAddress(p.account)])).wait(); },
   unsuspect: async (p) => { const mk = m(); const onBehalf = ethers.getAddress(p.onBehalf || p.from); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await signerFor(p.from)).unsuspect(mk.marketId, onBehalf, [ethers.getAddress(p.account)])).wait(); },
-  ban: async (p) => { const mk = m(); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await signerFor(p.from || ADMIN)).ban(mk.marketId, ethers.getAddress(p.account))).wait(); },
-  unban: async (p) => { const mk = m(); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await signerFor(p.from || ADMIN)).unban(mk.marketId, ethers.getAddress(p.account))).wait(); },
+  ban: async (p) => { const mk = m(); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await asRole(mk.guardianSignals, "ACCESS_LIMITER_ROLE", p.from)).ban(mk.marketId, ethers.getAddress(p.account))).wait(); },
+  unban: async (p) => { const mk = m(); await (await new ethers.Contract(mk.guardianSignals, GUARDIAN, await asRole(mk.guardianSignals, "ACCESS_RESTORER_ROLE", p.from)).unban(mk.marketId, ethers.getAddress(p.account))).wait(); },
 };
 
 async function startAnvil() {
@@ -180,7 +202,7 @@ async function startAnvil() {
     const st = await httpGetJson(SERVER_URL + "/api/node/status");
     const ss = st.state || {};
     if (!ss.markets || !ss.markets.length) throw new Error("dashboard server (" + SERVER_URL + ") has no deployed markets — run the *.bootstrap.json script in the UI first");
-    state.core = ss.core; state.guardian = ss.guardianSignals; state.tokens = ss.tokens || []; state.markets = ss.markets;
+    state.core = ss.core; state.guardian = ss.guardianSignals; state.protocol = ss.protocol; state.tokens = ss.tokens || []; state.markets = ss.markets;
     log("attached to " + RPC + "; loaded " + state.markets.length + " markets + " + state.tokens.length + " tokens from " + SERVER_URL);
   }
 

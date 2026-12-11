@@ -1,0 +1,36 @@
+contracts:
+  "0xa868D126231D32CE6e930c59E9a279f13b0D2BFe": OssifiableProxy
+  "0x823D546AD911fbC6305588448eae9EC794E7AC29": OssifiableProxy
+  "0x53D670DD018A09Af8BfBAdD9817E383fDdf2fb27": OssifiableProxy
+  "0x32f290ff3666288d6fA6B9bADC60F0e5457668D7": UsdyStableOracle
+  "0x611401E778143B4f7BAA816F49FF5A4A35cf2101": AdaptiveCurveConfig
+explorer_hostname: api.etherscan.io
+explorer_chain_id: 560048
+explorer_token_env_var: ETHERSCAN_EXPLORER_TOKEN
+rpc_url_env_var: REMOTE_RPC_URL
+github_repo:
+  url: https://github.com/lidofinance/lend-markets
+  commit: 93d4cd057b7caf6ac829621f168b6e0704b8acf9
+  relative_root: ""
+dependencies:
+  lib/openzeppelin-contracts:
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts
+    commit: 5fd1781b1454fd1ef8e722282f86f9293cacf256
+    relative_root: ""
+  lib/openzeppelin-contracts-upgradeable:
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts-upgradeable
+    commit: 7bf4727aacdbfaa0f36cbd664654d0c9e1dc52bf
+    relative_root: ""
+  lib/lend:
+    url: https://github.com/lidofinance/lend
+    commit: 422d589f9d098124249b54b55306884165833207
+    relative_root: ""
+  lib/lend-irm:
+    url: https://github.com/lidofinance/lend-irm
+    commit: 566d31f7dfdf83d07a6593f641f7474c263a7f89
+    relative_root: ""
+  lib/lend-irm/lib/lido-lend:
+    url: https://github.com/lidofinance/lend
+    commit: 422d589f9d098124249b54b55306884165833207
+    relative_root: ""
+fail_on_bytecode_comparison_error: true

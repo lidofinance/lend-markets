@@ -1,0 +1,91 @@
+# Fails on purpose until the Hoodi LidoLendVaultAdapter is redeployed from the audited commit: its source differs
+# from it in NatSpec and import order (bytecode matches). Only the upstream IBundler3 NatSpec is allowed, as on mainnet.
+contracts:
+  "0x4bF26080218F3F6B369Def91754c85ef7bb48e41": Bundler3
+  "0xc38648Cb6488C444809354Fa3ce4f1B66F015C5B": EthereumGeneralAdapter1
+  "0x57b125DB2A901A1031D52a1C8Be8Eb9c2EC79a0C": LidoLendVaultAdapter
+explorer_hostname: api.etherscan.io
+explorer_chain_id: 560048
+explorer_token_env_var: ETHERSCAN_EXPLORER_TOKEN
+rpc_url_env_var: REMOTE_RPC_URL
+github_repo:
+  url: https://github.com/lidofinance/lend-markets
+  commit: f756655d713d28ac69465515c405de2294420a5e
+  relative_root: ""
+dependencies:
+  lib/lido-lend:
+    url: https://github.com/lidofinance/lend
+    commit: 422d589f9d098124249b54b55306884165833207
+    relative_root: ""
+  lib/openzeppelin-contracts:
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts
+    commit: 5fd1781b1454fd1ef8e722282f86f9293cacf256
+    relative_root: ""
+  lib/bundler3:
+    url: https://github.com/morpho-org/bundler3
+    commit: 263f75d3662f38133d5fba1b08c7b07847abfb2a
+    relative_root: ""
+  lib/bundler3/lib/morpho-blue:
+    url: https://github.com/morpho-org/morpho-blue
+    commit: 8fd926254dd21bc6e5bf0ac401202a58f0ffa612
+    relative_root: ""
+  lib/bundler3/lib/openzeppelin-contracts:
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts
+    commit: 49cd64565aafa5b8f6863bf60a30ef015861614c
+    relative_root: ""
+  lib/bundler3/lib/permit2:
+    url: https://github.com/Uniswap/permit2
+    commit: 576f549a7351814f112edcc42f3f8472d1712673
+    relative_root: ""
+  lib/bundler3/lib/permit2/lib/solmate:
+    url: https://github.com/transmissions11/solmate
+    commit: 8d910d876f51c3b2585c9109409d601f600e68e1
+    relative_root: ""
+bytecode_comparison:
+  constructor_args:
+    "0xc38648Cb6488C444809354Fa3ce4f1B66F015C5B":
+      - "0x4bF26080218F3F6B369Def91754c85ef7bb48e41"
+      - "0x78d3262E82A35d290507bCF9B4834735DdA6b854"
+      - "0xE69a5c6dd88cA798b93c3C92fc50c51Fd5305eB4"
+      - "0x7E99eE3C66636DE415D2d7C880938F2f40f94De4"
+    "0x57b125DB2A901A1031D52a1C8Be8Eb9c2EC79a0C":
+      - "0x4bF26080218F3F6B369Def91754c85ef7bb48e41"
+allowed_diffs:
+  source:
+    # Bundler3
+    "0x4bF26080218F3F6B369Def91754c85ef7bb48e41":
+      - reason: NatSpec of the Call struct, reworded upstream after the audited commit (morpho-org/bundler3 8a5c07cc, 54d7e6b4, bc8e294a); comments only, the code is the audited one.
+        line_ranges:
+          # @notice on skipRevert reworded: "other planned calls will continue executing even if this call reverts" -> "the fact that the call reverts will not cause the whole bundle to revert"
+          - file: lib/bundler3/src/interfaces/IBundler3.sol
+            github: { start: 6, count: 2 }
+            explorer: { start: 6, count: 2 }
+          # @notice added: "If callbackHash is set and the call reverts, the whole bundle will revert even if skipRevert is true."
+          - file: lib/bundler3/src/interfaces/IBundler3.sol
+            github: { start: 9, count: 0 }
+            explorer: { start: 9, count: 1 }
+    # EthereumGeneralAdapter1
+    "0xc38648Cb6488C444809354Fa3ce4f1B66F015C5B":
+      - reason: NatSpec of the Call struct, reworded upstream after the audited commit (morpho-org/bundler3 8a5c07cc, 54d7e6b4, bc8e294a); comments only, the code is the audited one.
+        line_ranges:
+          # @notice on skipRevert reworded: "other planned calls will continue executing even if this call reverts" -> "the fact that the call reverts will not cause the whole bundle to revert"
+          - file: lib/bundler3/src/interfaces/IBundler3.sol
+            github: { start: 6, count: 2 }
+            explorer: { start: 6, count: 2 }
+          # @notice added: "If callbackHash is set and the call reverts, the whole bundle will revert even if skipRevert is true."
+          - file: lib/bundler3/src/interfaces/IBundler3.sol
+            github: { start: 9, count: 0 }
+            explorer: { start: 9, count: 1 }
+    # LidoLendVaultAdapter
+    "0x57b125DB2A901A1031D52a1C8Be8Eb9c2EC79a0C":
+      - reason: NatSpec of the Call struct, reworded upstream after the audited commit (morpho-org/bundler3 8a5c07cc, 54d7e6b4, bc8e294a); comments only, the code is the audited one.
+        line_ranges:
+          # @notice on skipRevert reworded: "other planned calls will continue executing even if this call reverts" -> "the fact that the call reverts will not cause the whole bundle to revert"
+          - file: lib/bundler3/src/interfaces/IBundler3.sol
+            github: { start: 6, count: 2 }
+            explorer: { start: 6, count: 2 }
+          # @notice added: "If callbackHash is set and the call reverts, the whole bundle will revert even if skipRevert is true."
+          - file: lib/bundler3/src/interfaces/IBundler3.sol
+            github: { start: 9, count: 0 }
+            explorer: { start: 9, count: 1 }
+fail_on_bytecode_comparison_error: true

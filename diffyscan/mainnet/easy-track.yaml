@@ -1,0 +1,234 @@
+contracts:
+  "0x3F107d1fbCA49F425321Cb27f6Ef5CbB94a72c41": LidoLendPreseeder
+  "0x17bb2A2B5983D29392A5d31D627D4C8B13383fe6": LidoLendActivateMarket
+  "0x4e89cc970F0DBAE2f8C38C083D5D345B4F9e76b8": LidoLendCircuitBreakerActions
+  "0x9fE41afb2114bF9430D7f9B1Fb65f0a4B9DeF779": LidoLendGuardianActions
+  "0x9D75EaE321976e85e472847AFD21246F1f87dC43": LidoLendMarketManagerActions
+  "0x7276CE5f92911216d41C7b0A9C3575DE873763E9": LidoLendRiskStewardActions
+  "0x5795E73C0c2007ceD7D65cE4FC21c0C09F14C668": LidoLendApplyIrmConfig
+  "0xA30b212c3657fa745feaE4b48B7Eb0A8F429C604": LidoLendExitBookActions
+explorer_hostname: api.etherscan.io
+explorer_chain_id: 1
+explorer_token_env_var: ETHERSCAN_EXPLORER_TOKEN
+rpc_url_env_var: REMOTE_RPC_URL
+github_repo:
+  url: https://github.com/lidofinance/easy-track
+  commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+  relative_root: ''
+dependencies:
+  OpenZeppelin/openzeppelin-contracts@4.3.2:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2
+  dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2
+  ./dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2
+  contracts/access:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/access
+  contracts/utils:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils
+  contracts/token:
+    url: https://github.com/lidofinance/easy-track
+    commit: 4caa9117435631ef352d263c901fa9e26cfccfb4
+    relative_root: dependencies/OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/token
+bytecode_comparison:
+  extra_sources:
+    "0x3F107d1fbCA49F425321Cb27f6Ef5CbB94a72c41":
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/access/AccessControl.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/access/IAccessControl.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils/Context.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils/Strings.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils/introspection/ERC165.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils/introspection/IERC165.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/token/ERC20/IERC20.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/token/ERC20/utils/SafeERC20.sol
+      - OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/utils/Address.sol
+allowed_diffs:
+  source:
+    # LidoLendPreseeder
+    "0x3F107d1fbCA49F425321Cb27f6Ef5CbB94a72c41":
+      - reason: Explorer sources were verified with flattened import paths (contracts/...); only import lines differ from the repository.
+        line_ranges:
+          # import "OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/access/AccessControl.sol" -> "contracts/access/AccessControl.sol"
+          # import "OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/token/ERC20/IERC20.sol" -> "contracts/token/ERC20/IERC20.sol"
+          # import "OpenZeppelin/openzeppelin-contracts@4.3.2/contracts/token/ERC20/utils/SafeERC20.sol" -> "contracts/token/ERC20/utils/SafeERC20.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendPreseeder.sol
+            github: { start: 6, count: 4 }
+            explorer: { start: 6, count: 4 }
+          # import "./IAccessControl.sol" -> "contracts/access/IAccessControl.sol"
+          # import "../utils/Context.sol" -> "contracts/utils/Context.sol"
+          # import "../utils/Strings.sol" -> "contracts/utils/Strings.sol"
+          # import "../utils/introspection/ERC165.sol" -> "contracts/utils/introspection/ERC165.sol"
+          - file: contracts/access/AccessControl.sol
+            github: { start: 5, count: 4 }
+            explorer: { start: 5, count: 4 }
+          # import "./IERC165.sol" -> "contracts/utils/introspection/IERC165.sol"
+          - file: contracts/utils/introspection/ERC165.sol
+            github: { start: 5, count: 1 }
+            explorer: { start: 5, count: 1 }
+          # import "../IERC20.sol" -> "contracts/token/ERC20/IERC20.sol"
+          # import "../../../utils/Address.sol" -> "contracts/utils/Address.sol"
+          - file: contracts/token/ERC20/utils/SafeERC20.sol
+            github: { start: 5, count: 2 }
+            explorer: { start: 5, count: 2 }
+    # LidoLendActivateMarket
+    "0x17bb2A2B5983D29392A5d31D627D4C8B13383fe6":
+      - reason: Explorer sources were verified with flattened import paths (contracts/...); only import lines differ from the repository.
+        line_ranges:
+          # import "../../libraries/EVMScriptCreator.sol" -> "contracts/libraries/EVMScriptCreator.sol"
+          # import "../../interfaces/IEVMScriptFactory.sol" -> "contracts/interfaces/IEVMScriptFactory.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          # import "./LidoLendOwnerFactoryBase.sol" -> "contracts/EVMScriptFactories/lidoLendFactories/LidoLendOwnerFactoryBase.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendActivateMarket.sol
+            github: { start: 6, count: 4 }
+            explorer: { start: 6, count: 4 }
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          # import "./LidoLendFactoryBase.sol" -> "contracts/EVMScriptFactories/lidoLendFactories/LidoLendFactoryBase.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendOwnerFactoryBase.sol
+            github: { start: 6, count: 2 }
+            explorer: { start: 6, count: 2 }
+          # import "../../TrustedCaller.sol" -> "contracts/TrustedCaller.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendFactoryBase.sol
+            github: { start: 6, count: 2 }
+            explorer: { start: 6, count: 2 }
+    # LidoLendCircuitBreakerActions
+    "0x4e89cc970F0DBAE2f8C38C083D5D345B4F9e76b8":
+      - reason: Explorer sources were verified with flattened import paths (contracts/...); only import lines differ from the repository.
+        line_ranges:
+          # import "../../libraries/EVMScriptCreator.sol" -> "contracts/libraries/EVMScriptCreator.sol"
+          # import "../../interfaces/IEVMScriptFactory.sol" -> "contracts/interfaces/IEVMScriptFactory.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          # import "./LidoLendFactoryBase.sol" -> "contracts/EVMScriptFactories/lidoLendFactories/LidoLendFactoryBase.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendCircuitBreakerActions.sol
+            github: { start: 6, count: 4 }
+            explorer: { start: 6, count: 4 }
+          # import "../../TrustedCaller.sol" -> "contracts/TrustedCaller.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendFactoryBase.sol
+            github: { start: 6, count: 2 }
+            explorer: { start: 6, count: 2 }
+    # LidoLendGuardianActions
+    "0x9fE41afb2114bF9430D7f9B1Fb65f0a4B9DeF779":
+      - reason: Explorer sources were verified with flattened import paths (contracts/...); only import lines differ from the repository.
+        line_ranges:
+          # import "../../libraries/EVMScriptCreator.sol" -> "contracts/libraries/EVMScriptCreator.sol"
+          # import "../../interfaces/IEVMScriptFactory.sol" -> "contracts/interfaces/IEVMScriptFactory.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          # import "./LidoLendOwnerFactoryBase.sol" -> "contracts/EVMScriptFactories/lidoLendFactories/LidoLendOwnerFactoryBase.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendGuardianActions.sol
+            github: { start: 6, count: 4 }
+            explorer: { start: 6, count: 4 }
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          # import "./LidoLendFactoryBase.sol" -> "contracts/EVMScriptFactories/lidoLendFactories/LidoLendFactoryBase.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendOwnerFactoryBase.sol
+            github: { start: 6, count: 2 }
+            explorer: { start: 6, count: 2 }
+          # import "../../TrustedCaller.sol" -> "contracts/TrustedCaller.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendFactoryBase.sol
+            github: { start: 6, count: 2 }
+            explorer: { start: 6, count: 2 }
+    # LidoLendMarketManagerActions
+    "0x9D75EaE321976e85e472847AFD21246F1f87dC43":
+      - reason: Explorer sources were verified with flattened import paths (contracts/...); only import lines differ from the repository.
+        line_ranges:
+          # import "../../libraries/EVMScriptCreator.sol" -> "contracts/libraries/EVMScriptCreator.sol"
+          # import "../../interfaces/IEVMScriptFactory.sol" -> "contracts/interfaces/IEVMScriptFactory.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          # import "./LidoLendOwnerFactoryBase.sol" -> "contracts/EVMScriptFactories/lidoLendFactories/LidoLendOwnerFactoryBase.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendMarketManagerActions.sol
+            github: { start: 6, count: 4 }
+            explorer: { start: 6, count: 4 }
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          # import "./LidoLendFactoryBase.sol" -> "contracts/EVMScriptFactories/lidoLendFactories/LidoLendFactoryBase.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendOwnerFactoryBase.sol
+            github: { start: 6, count: 2 }
+            explorer: { start: 6, count: 2 }
+          # import "../../TrustedCaller.sol" -> "contracts/TrustedCaller.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendFactoryBase.sol
+            github: { start: 6, count: 2 }
+            explorer: { start: 6, count: 2 }
+    # LidoLendRiskStewardActions
+    "0x7276CE5f92911216d41C7b0A9C3575DE873763E9":
+      - reason: Explorer sources were verified with flattened import paths (contracts/...); only import lines differ from the repository.
+        line_ranges:
+          # import "../../TrustedCaller.sol" -> "contracts/TrustedCaller.sol"
+          # import "../../libraries/EVMScriptCreator.sol" -> "contracts/libraries/EVMScriptCreator.sol"
+          # import "../../interfaces/IEVMScriptFactory.sol" -> "contracts/interfaces/IEVMScriptFactory.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendRiskStewardActions.sol
+            github: { start: 6, count: 4 }
+            explorer: { start: 6, count: 4 }
+    # LidoLendApplyIrmConfig
+    "0x5795E73C0c2007ceD7D65cE4FC21c0C09F14C668":
+      - reason: Explorer sources were verified with flattened import paths (contracts/...); only import lines differ from the repository.
+        line_ranges:
+          # import "../../libraries/EVMScriptCreator.sol" -> "contracts/libraries/EVMScriptCreator.sol"
+          # import "../../interfaces/IEVMScriptFactory.sol" -> "contracts/interfaces/IEVMScriptFactory.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          # import "./LidoLendFactoryBase.sol" -> "contracts/EVMScriptFactories/lidoLendFactories/LidoLendFactoryBase.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendApplyIrmConfig.sol
+            github: { start: 6, count: 4 }
+            explorer: { start: 6, count: 4 }
+          # import "../../TrustedCaller.sol" -> "contracts/TrustedCaller.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendFactoryBase.sol
+            github: { start: 6, count: 2 }
+            explorer: { start: 6, count: 2 }
+    # LidoLendExitBookActions
+    "0xA30b212c3657fa745feaE4b48B7Eb0A8F429C604":
+      - reason: Explorer sources were verified with flattened import paths (contracts/...); only import lines differ from the repository.
+        line_ranges:
+          # import "../../TrustedCaller.sol" -> "contracts/TrustedCaller.sol"
+          # import "../../libraries/EVMScriptCreator.sol" -> "contracts/libraries/EVMScriptCreator.sol"
+          # import "../../interfaces/IEVMScriptFactory.sol" -> "contracts/interfaces/IEVMScriptFactory.sol"
+          # import "../../interfaces/ILidoLend.sol" -> "contracts/interfaces/ILidoLend.sol"
+          - file: contracts/EVMScriptFactories/lidoLendFactories/LidoLendExitBookActions.sol
+            github: { start: 6, count: 4 }
+            explorer: { start: 6, count: 4 }
+  bytecode:
+    # LidoLendPreseeder
+    "0x3F107d1fbCA49F425321Cb27f6Ef5CbB94a72c41":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendActivateMarket
+    "0x17bb2A2B5983D29392A5d31D627D4C8B13383fe6":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendCircuitBreakerActions
+    "0x4e89cc970F0DBAE2f8C38C083D5D345B4F9e76b8":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendGuardianActions
+    "0x9fE41afb2114bF9430D7f9B1Fb65f0a4B9DeF779":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendMarketManagerActions
+    "0x9D75EaE321976e85e472847AFD21246F1f87dC43":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendRiskStewardActions
+    "0x7276CE5f92911216d41C7b0A9C3575DE873763E9":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendApplyIrmConfig
+    "0x5795E73C0c2007ceD7D65cE4FC21c0C09F14C668":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+    # LidoLendExitBookActions
+    "0xA30b212c3657fa745feaE4b48B7Eb0A8F429C604":
+      - reason: Trailing CBOR metadata hash differs (compiler/source-path fingerprint); executable runtime bytecode is identical.
+        cbor_metadata: true
+fail_on_bytecode_comparison_error: true

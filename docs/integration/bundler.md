@@ -13,7 +13,7 @@ This guide is written for the app developer. It covers how a bundle is built, th
 
 ## Getting the addresses
 
-On the dev dashboard: **protocol → bundler → deploy bundler**. It deploys `Bundler3`, the general adapter, and the Lido vault adapter against the current core, and (unless you point it at existing ones) the WETH / stETH / wstETH trio the general adapter needs.
+On the dev dashboard: **protocol → deploy stack**. It deploys `Bundler3`, the general adapter, and the Lido vault adapter against the current core, and the WETH / stETH / wstETH trio the general adapter needs.
 
 Read them back at any time:
 
@@ -22,7 +22,7 @@ const { state } = await fetch("http://127.0.0.1:8899/api/node/status").then((r) 
 const { bundler3, generalAdapter, vaultAdapter, weth, stEth, wstEth } = state.bundler;
 ```
 
-> A market only works with the general adapter's Lido legs if it was created **on these token addresses**. Deploy the bundler first, then create the market picking its WETH / wstETH.
+> A market only works with the general adapter's Lido legs if it was created **on these token addresses**. Deploy the stack first, then create the market picking its WETH / wstETH.
 
 ## The call model
 
@@ -182,7 +182,7 @@ await bundler3.multicall([
 ]);
 ```
 
-No authorization needed — supplying *to* someone's position is permissionless. Fresh collateral is not borrowable until it matures through the activation delay (10 minutes to 2 hours on the devnet).
+No authorization needed — supplying *to* someone's position is permissionless. Fresh collateral is not borrowable until it matures through the activation delay (2 to 8 hours on the devnet).
 
 ### Borrow straight to native ETH
 

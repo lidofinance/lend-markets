@@ -2,7 +2,7 @@
 
 This document records the initial privilege topology created by the production deployment scripts. A single `LidoLend` core serves all markets in a deployment, so core ownership is global. Each controller has its own roles. `GuardianSignals` roles belong to a registry, which may serve several markets.
 
-The tables cover the integrated production deployment and its production prerequisite and add-on scripts for CircuitBreaker, oracles, new markets, guardian registries, and Exit Books. Devnet and test helpers intentionally use broader local administrators and are outside this topology. Exact function parameters and errors belong to the [generated API reference](README.md#api-reference-generated).
+The tables cover the integrated production deployment and its production prerequisite and add-on scripts for CircuitBreaker, oracles, new markets, guardian registries, and Exit Books. Exact function parameters and errors belong to the [generated API reference](README.md#api-reference-generated).
 
 ## Onchain holders and governance routes
 
@@ -34,11 +34,9 @@ No action listed below, other than proxy administration, can directly rewrite or
 
 ## Initial topology and verification
 
-The production deployer and market factory use temporary setup authority, grant the holders listed below, and revoke their temporary roles before returning. Calling the permissionless market factory does not give the caller any role. The factory validates the exact controller and guardian-registry sets, including roles that must start empty. The standalone Exit Book script checks its required holders, sole pauser, and empty resumer set; acceptance later checks every listed Exit Book role exactly.
+The deployment and the market factory use temporary setup authority, grant the holders listed below, and revoke their temporary roles before returning. Calling the permissionless market factory does not give the caller any role. The factory validates the exact controller and guardian-registry sets, including roles that must start empty.
 
-At deployment, the deployer, Lido DAO Agent, and EVMScriptExecutor must be distinct. An Exit Book pauser must also differ from all three, and so must a controller pauser committee when the deploy config names one. These checks do not constrain guardians, stewards, delegates, or later role assignments.
-
-Acceptance checks the exact holder set for every AccessControl role listed below, and rejects missing or extra holders. It also checks proxy admins, core ownership, and the router and Adaptive IRM owner-manager pairs.
+The deployer, the Lido DAO Agent and the EVMScriptExecutor are distinct accounts. An Exit Book pauser differs from all three, and so does a controller pauser committee. Guardians, stewards, delegates and later role assignments are not so constrained.
 
 ## Proxy administration
 
@@ -169,8 +167,8 @@ Delisting one source affects only new requests for that source. Pausing affects 
 | Authority | Powers | Class | Initial onchain holder |
 |---|---|---|---|
 | `DEFAULT_ADMIN_ROLE` | grant and revoke the oracle's roles | C1 | Lido DAO Agent |
-| `MANAGER_ROLE` | set the price bounds, the anchor's continuous rise and fall rates, its floor below and ceiling above the base price, the re-anchor delay and the re-anchor window, each call dropping the pending anchor; suspend pricing for up to 7 days per call, or lift the suspension | C2 / C3 / C4 | Lido DAO Agent |
-| `PRICE_ACCEPTOR_ROLE` | move the anchor to the source's current price at any distance, past the floor or the ceiling included, inside a range the caller passes, without waiting the re-anchor delay | C4 | Lido DAO Agent |
+| `MANAGER_ROLE` | set the price bounds, the anchor's continuous rise and fall rates, its floor below and ceiling above the base price, the re-anchor delay and the re-anchor window, each call dropping the pending anchor; suspend pricing for up to 7 days per call, or lift the suspension | C2 / C3 / C4 | no initial holder |
+| `PRICE_ACCEPTOR_ROLE` | move the anchor to the source's current price at any distance, past the floor or the ceiling included, inside a range the caller passes, without waiting the re-anchor delay | C4 | no initial holder |
 | `OssifiableProxy` admin | replace the implementation, which can return any price; transfer proxy administration; irreversibly set the admin to `address(0)` | C1 | Lido DAO Agent |
 
 Tightening a bound or a rate can stop every market that reads the oracle, and so can a suspension, which stops liquidations too; loosening a bound, a rate, the floor, the ceiling or the delay lets a faulty source move the price further or sooner. An acceptance restores a stopped price without a delay, unlike the intended path for C4 actions, and is the only way past the floor or the ceiling, but it can only take the source's own current value inside the range the acceptor checked; it cannot set a price.

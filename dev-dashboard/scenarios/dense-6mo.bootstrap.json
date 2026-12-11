@@ -4,16 +4,6 @@
  },
  {
   "a": "deployToken",
-  "symbol": "WETH",
-  "decimals": 18
- },
- {
-  "a": "deployToken",
-  "symbol": "wstETH",
-  "decimals": 18
- },
- {
-  "a": "deployToken",
   "symbol": "USDC",
   "decimals": 6
  },
@@ -24,24 +14,15 @@
  },
  {
   "a": "createMarket",
-  "loan": "WETH",
-  "collateral": "wstETH",
-  "price": "1.150000",
-  "lltv": "0.915",
-  "minActivation": "0.01"
- },
- {
-  "a": "createMarket",
   "loan": "USDC",
   "collateral": "USDY",
   "price": "1.020000",
-  "lltv": "0.98",
-  "minActivation": "1"
+  "lltv": "0.98"
  },
  {
   "a": "watch",
   "addresses": [
-   "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+   "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
    "0x0D7E71B0320007d758e40662a75D8B6c0f720b67",
    "0x73933815D0ED675D1C67B941320F20A7C11Ae258",
    "0x5fa03871539607b8639F94b567DA5E763D0c2C9d",
@@ -68,43 +49,36 @@
   ]
  },
  {
-  "a": "addGuardian",
-  "address": "0x0D7E71B0320007d758e40662a75D8B6c0f720b67",
-  "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
- },
- {
-  "a": "addGuardian",
-  "address": "0x73933815D0ED675D1C67B941320F20A7C11Ae258",
-  "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
- },
- {
-  "a": "addGuardian",
-  "address": "0x5fa03871539607b8639F94b567DA5E763D0c2C9d",
-  "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
- },
- {
-  "a": "addGuardian",
-  "address": "0xb0E830FAFf8Ce1ABff66F39a98bFD095aE89B702",
-  "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
- },
- {
-  "a": "setQuorum",
-  "n": 3,
-  "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
- },
- {
-  "a": "setSuspectWindow",
-  "n": 604800,
-  "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
- },
- {
   "a": "selectMarket",
   "index": 0
  },
  {
+  "a": "addGuardian",
+  "address": "0x0D7E71B0320007d758e40662a75D8B6c0f720b67"
+ },
+ {
+  "a": "addGuardian",
+  "address": "0x73933815D0ED675D1C67B941320F20A7C11Ae258"
+ },
+ {
+  "a": "addGuardian",
+  "address": "0x5fa03871539607b8639F94b567DA5E763D0c2C9d"
+ },
+ {
+  "a": "addGuardian",
+  "address": "0xb0E830FAFf8Ce1ABff66F39a98bFD095aE89B702"
+ },
+ {
+  "a": "setQuorum",
+  "n": 3
+ },
+ {
+  "a": "setSuspectWindow",
+  "n": 604800
+ },
+ {
   "a": "setSupplyCap",
-  "cap": "8000",
-  "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+  "cap": "8000"
  },
  {
   "a": "selectMarket",
@@ -112,7 +86,6 @@
  },
  {
   "a": "setSupplyCap",
-  "cap": "8000000",
-  "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+  "cap": "8000000"
  }
 ]
