@@ -1,5 +1,5 @@
 name: Lido Lend regression tests
-description: Prepare missing or inert markets on a fork of the supplied RPC and run the lending fork suites
+description: Prepare missing or inert markets on a fork of the supplied RPC, run the lending fork suites and the network's state test
 inputs:
   rpc_url:
     description: Caller-prepared post-vote RPC to fork
@@ -8,7 +8,7 @@ inputs:
     description: Lending repository to check out
     default: lidofinance/lend-markets
   ref:
-    description: Lending revision with matching deployment artifacts and Solidity recipes
+    description: Lending revision with matching deploy scripts
     default: main
   path:
     description: Checkout directory
@@ -17,8 +17,11 @@ inputs:
     description: Deprecated compatibility input; preparation uses Solidity recipes
     default: mainnet
   run:
-    description: Recorded deployment under script/deployment/<run>/artifacts
+    description: Recorded network, mainnet or hoodi
     default: mainnet
+  etherscan_token:
+    description: Deprecated compatibility input; the state test needs no explorer key
+    default: ''
 runs:
   using: composite
   steps:
@@ -32,11 +35,19 @@ runs:
     - id: foundry
       shell: bash
       working-directory: ${{ inputs.path }}
-      run: echo "version=$(head -n 1 .foundryref)" >> "$GITHUB_OUTPUT"
-    - uses: foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09 # v1.9.1
+      # A caller that already runs this Foundry keeps it: foundryup refuses to install while the caller's Anvil runs.
+      run: |
+        version=$(head -n 1 .foundryref)
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        case "$(forge --version 2>/dev/null | head -n 1)" in
+          "forge Version: ${version#v}" | "forge Version: ${version#v}-"* | "forge Version: ${version#v} "*)
+            echo "installed=true" >> "$GITHUB_OUTPUT" ;;
+        esac
+    - if: steps.foundry.outputs.installed != 'true'
+      uses: foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09 # v1.9.1
       with:
         version: ${{ steps.foundry.outputs.version }}
-    - name: Prepare deployment and run regression tests
+    - name: Prepare deployment, run regression tests and the state test
       shell: bash
       working-directory: ${{ inputs.path }}
       env:
@@ -55,7 +66,10 @@ runs:
         for i in {1..60}; do
           kill -0 "$anvil_pid" 2>/dev/null || { echo "::error::Anvil exited before startup"; exit 1; }
           if [[ $(cast block-number --rpc-url "$RPC_URL" 2>/dev/null) == "$fork_block" ]]; then
-            make test-fork RUN="$RUN"
+            make -k test-fork RUN="$RUN"
+            # The network's expected state after its pending motions; the state test reads the script artifacts.
+            forge build
+            forge test --match-path "test/state/${RUN^}State.t.sol" --fork-url "$RPC_URL" -vv
             exit 0
           fi
           sleep 1

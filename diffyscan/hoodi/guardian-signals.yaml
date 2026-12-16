@@ -1,0 +1,16 @@
+contracts:
+  "0xF46eB3bf7783825B0ffb5f532C148A261Ec518a9": OssifiableProxy
+explorer_hostname: api.etherscan.io
+explorer_chain_id: 560048
+explorer_token_env_var: ETHERSCAN_EXPLORER_TOKEN
+rpc_url_env_var: REMOTE_RPC_URL
+github_repo:
+  url: https://github.com/lidofinance/lend-markets
+  commit: f756655d713d28ac69465515c405de2294420a5e
+  relative_root: ""
+dependencies:
+  lib/openzeppelin-contracts:
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts
+    commit: 5fd1781b1454fd1ef8e722282f86f9293cacf256
+    relative_root: ""
+fail_on_bytecode_comparison_error: true

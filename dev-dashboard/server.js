@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Dev-UI backend: manages a local anvil node and runs the split forge devnet actions against it
-// (deploy core · deploy mock token · create market). Everything else (seeding, time-travel, oracle,
+// Dev-UI backend: manages a local anvil node and runs script/DeployLocal.s.sol's entrypoints against it
+// (deploy stack · deploy mock token · create market). Everything else (seeding, time-travel, oracle,
 // state) the browser does directly over JSON-RPC.
 "use strict";
 
@@ -13,20 +13,21 @@ const { ethers } = require("ethers");
 const REPO_ROOT = path.resolve(__dirname, "..");
 const PORT = Number(process.env.DEVUI_PORT || 8899);
 const DEFAULT_RPC = "http://127.0.0.1:8545";
-const SCRIPT = "script/Devnet.s.sol";
+const SCRIPT = "script/DeployLocal.s.sol";
 
-// The deterministic accounts of anvil's default mnemonic. A dev tool signing with well-known keys against a
-// throwaway node — never use these anywhere real.
+// The deterministic accounts of anvil's default mnemonic, in the roles DeployLocal gives them. A dev tool signing
+// with well-known keys against a throwaway node — never use these anywhere real.
 const ANVIL_ACCOUNTS = [
-  { address: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", key: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" },
-  { address: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", key: "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" },
-  { address: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", key: "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" },
-  { address: "0x90F79bf6EB2c4f870365E785982E1f101E93b906", key: "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6" },
-  { address: "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65", key: "0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a" },
+  { role: "deployer", address: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", key: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" },
+  { role: "agent", address: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", key: "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" },
+  { role: "executor", address: "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", key: "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" },
+  { role: "resealManager", address: "0x90F79bf6EB2c4f870365E785982E1f101E93b906", key: "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6" },
+  { role: "riskSteward", address: "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65", key: "0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a" },
+  { role: "pauser", address: "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", key: "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba" },
 ];
 
 let anvil = null; // { proc, mode, rpc, forkUrl }
-let state = { core: null, guardianSignals: null, tokens: [], markets: [], bundler: null };
+let state = { core: null, guardianSignals: null, protocol: null, tokens: [], markets: [], bundler: null };
 
 // Scenario history: the chronological log of executed actions, persisted server-side so it survives a
 // page reload. Archived (not deleted) on node stop/start — the last few sessions are kept alongside.
@@ -138,7 +139,8 @@ app.post("/api/node/start", async (req, res) => {
   }
 
   const args = ["--host", "127.0.0.1", "--port", "8545"];
-  if (mode === "fork") args.push("--fork-url", forkUrl);
+  // DeployLocal deploys only on chain 31337; a fork keeps its chain's id unless told otherwise
+  if (mode === "fork") args.push("--fork-url", forkUrl, "--chain-id", "31337");
   const proc = spawn("anvil", args, { cwd: REPO_ROOT, stdio: "ignore", detached: false });
   let exited = false;
   proc.on("error", (e) => { exited = true; console.error("anvil spawn error:", e.message); });
@@ -159,7 +161,7 @@ app.post("/api/node/start", async (req, res) => {
     return res.status(500).json({ error: exited ? "anvil exited immediately (port busy, or not on PATH)" : "anvil did not come up in time" });
   }
   anvil = { proc, mode, rpc: DEFAULT_RPC, forkUrl: forkUrl || null };
-  state = { core: null, guardianSignals: null, tokens: [], markets: [], bundler: null };
+  state = { core: null, guardianSignals: null, protocol: null, tokens: [], markets: [], bundler: null };
   archiveHistory("node start"); // fresh chain → fresh history, prior session kept in the archive
   res.json({ running: true, mode, rpc: DEFAULT_RPC, accounts: ANVIL_ACCOUNTS });
 });
@@ -167,16 +169,17 @@ app.post("/api/node/start", async (req, res) => {
 app.post("/api/node/stop", (_req, res) => {
   if (anvil) { anvil.proc._intentional = true; try { anvil.proc.kill(); } catch {} }
   anvil = null;
-  state = { core: null, guardianSignals: null, tokens: [], markets: [], bundler: null };
+  state = { core: null, guardianSignals: null, protocol: null, tokens: [], markets: [], bundler: null };
   archiveHistory("node stop");
   res.json({ running: false });
 });
 
 // ── forge runner ──
+// DeployLocal signs with the keys of the roles it plays. Forge estimates gas with every call in one block while anvil
+// mines one per call, so the estimate gets headroom.
 function runForge(extraArgs, req) {
-  const rpc = req.body?.rpc || anvil?.rpc || DEFAULT_RPC;
-  const privateKey = req.body?.privateKey || ANVIL_ACCOUNTS[0].key;
-  const args = ["script", SCRIPT, "--rpc-url", rpc, "--broadcast", "--private-key", privateKey, ...extraArgs];
+  const rpc = rpcOf(req);
+  const args = ["script", SCRIPT, "--rpc-url", rpc, "--broadcast", "--gas-estimate-multiplier", "200", ...extraArgs];
   return new Promise((resolve) => {
     const forge = spawn("forge", args, { cwd: REPO_ROOT, env: process.env });
     let out = "", err = "", done = false;
@@ -218,71 +221,11 @@ function recordForgeTxs(stdout, label) {
   return hashes;
 }
 
-// ── 2a · deploy core (singleton) ──
-app.post("/api/deploy/core", async (req, res) => {
-  const r = await runForge(["--sig", "deployCore()"], req);
-  if (r.code !== 0) return res.status(500).json({ error: "deployCore failed", log: (r.err || r.out).slice(-4000) });
-  const d = parseLabels(r.out);
-  if (!d.core || !d.guardianSignals) return res.status(500).json({ error: "could not parse core/guardian", log: r.out.slice(-4000) });
-  state.core = d.core;
-  state.guardianSignals = d.guardianSignals; // project-level singleton, shared by every market
-  const txHashes = recordForgeTxs(r.out, "deployCore");
-  res.json({ core: d.core, guardianSignals: d.guardianSignals, txHashes });
-});
+const rpcOf = (req) => req.body?.rpc || anvil?.rpc || DEFAULT_RPC;
+// `cacheTimeout: -1` stops the provider serving a stale nonce or block.
+const providerOf = (req) => new ethers.JsonRpcProvider(rpcOf(req), undefined, { cacheTimeout: -1 });
 
-// ── 2b · deploy a mock token ──
-app.post("/api/deploy/token", async (req, res) => {
-  const { symbol = "TOK", decimals = 18 } = req.body || {};
-  const r = await runForge(["--sig", "deployToken(string,uint8)", String(symbol), String(decimals)], req);
-  if (r.code !== 0) return res.status(500).json({ error: "deployToken failed", log: (r.err || r.out).slice(-4000) });
-  const token = parseLabels(r.out).token;
-  if (!token) return res.status(500).json({ error: "could not parse token", log: r.out.slice(-4000) });
-  const entry = { address: token, symbol: String(symbol), decimals: Number(decimals) };
-  state.tokens.push(entry);
-  const txHashes = recordForgeTxs(r.out, "deployToken");
-  res.json({ token: entry, txHashes });
-});
-
-// ── 2c · create market on an existing core with chosen tokens ──
-app.post("/api/market/create", async (req, res) => {
-  const p = req.body || {};
-  const core = p.core || state.core;
-  const guardian = state.guardianSignals;
-  if (!core || !guardian) return res.status(400).json({ error: "no core; deploy core first" });
-  if (!p.loanToken || !p.collateralToken) return res.status(400).json({ error: "loanToken and collateralToken required" });
-
-  const args = [
-    "--sig", "createMarket(address,address,address,address,uint256,uint256,uint128)",
-    core, guardian, p.loanToken, p.collateralToken,
-    String(p.oraclePrice ?? "2000000000000000000000000000000000000"),
-    String(p.lltv ?? "800000000000000000"),
-    String(p.minActivation ?? "10000000000000000000"),
-  ];
-  const r = await runForge(args, req);
-  if (r.code !== 0) return res.status(500).json({ error: "createMarket failed", log: (r.err || r.out).slice(-4000) });
-  const d = parseLabels(r.out);
-  if (!d.vault) return res.status(500).json({ error: "could not parse market", log: r.out.slice(-4000) });
-  const market = {
-    core, loanToken: p.loanToken, collateralToken: p.collateralToken,
-    lltv: String(p.lltv ?? "800000000000000000"),
-    oracle: d.oracle, guardianSignals: guardian, irm: d.irm, adaptive: d.adaptive,
-    controller: d.controller, vault: d.vault, marketId: d.marketId,
-  };
-  state.markets.push(market);
-  const txHashes = recordForgeTxs(r.out, "createMarket");
-  res.json({ market, txHashes });
-});
-
-// ── 2d · deploy the bundler stack ──
-// Deployed straight from the forge artifacts rather than through the devnet script: Bundler3 and the
-// vendored general adapter pin solc 0.8.28, so a 0.8.35 script cannot `new` them (the test setup reads
-// the same artifacts for the same reason).
-function artifactOf(file, name) {
-  const json = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "out", file, name + ".json"), "utf8"));
-  return { abi: json.abi, bytecode: json.bytecode.object };
-}
-
-// The bundler's tokens are ordinary deployments, so they belong in the same registry the token list and the
+// The stack's tokens are ordinary deployments, so they belong in the same registry the token list and the
 // market selects read — otherwise the only way to build a market on them is pasting a custom address.
 async function registerToken(provider, address, fallbackSymbol) {
   if (state.tokens.some((t) => t.address.toLowerCase() === address.toLowerCase())) return;
@@ -302,68 +245,87 @@ async function registerToken(provider, address, fallbackSymbol) {
   state.tokens.push({ address, symbol, decimals });
 }
 
-async function deployArtifact(wallet, file, name, args, label) {
-  const { abi, bytecode } = artifactOf(file, name);
-  const contract = await new ethers.ContractFactory(abi, bytecode, wallet).deploy(...args);
-  const receipt = await contract.deploymentTransaction().wait();
-  txLog.push({ hash: receipt.hash, label });
-  txLog = txLog.slice(-1000);
-  return { address: await contract.getAddress(), hash: receipt.hash };
+// A market from DeployLocal's labels; its params come from the core, which the labels do not print.
+async function marketOf(provider, core, d) {
+  const params = await new ethers.Contract(
+    core,
+    ["function idToMarketParams(bytes32) view returns (address loanToken, address collateralToken, address oracle, address irm, uint256 lltv)"],
+    provider
+  ).idToMarketParams(d.marketId);
+  return {
+    core, loanToken: params.loanToken, collateralToken: params.collateralToken, lltv: params.lltv.toString(),
+    oracle: params.oracle, guardianSignals: d.guardianSignals, irm: params.irm, adaptive: state.protocol.adaptiveCurveIrm,
+    controller: d.controller, vault: d.vault, marketId: d.marketId,
+  };
 }
 
-app.post("/api/deploy/bundler", async (req, res) => {
+// ── 2a · deploy the stack: the protocol, exit books, mock WETH/stETH/wstETH, the bundler and the WETH/wstETH market ──
+app.post("/api/deploy/core", async (req, res) => {
+  const r = await runForge(["--sig", "run()"], req);
+  if (r.code !== 0) return res.status(500).json({ error: "deploy stack failed", log: (r.err || r.out).slice(-4000) });
+  const d = parseLabels(r.out);
+  if (!d.core || !d.vault || !d.marketId) return res.status(500).json({ error: "could not parse the stack", log: r.out.slice(-4000) });
+  try {
+    const provider = providerOf(req);
+    state.core = d.core;
+    state.guardianSignals = d.guardianSignals; // the WETH/wstETH market's registry; each market has its own
+    state.protocol = { factory: d.factory, adaptiveCurveIrm: d.adaptiveCurveIrm, irmConfigFactory: d.irmConfigFactory };
+    state.bundler = {
+      core: d.core, bundler3: d.bundler, generalAdapter: d.generalAdapter, vaultAdapter: d.vaultAdapter,
+      weth: d.weth, stEth: d.stEth, wstEth: d.wstEth,
+    };
+    await registerToken(provider, d.weth, "WETH");
+    await registerToken(provider, d.stEth, "stETH");
+    await registerToken(provider, d.wstEth, "wstETH");
+    state.markets.push(await marketOf(provider, d.core, d));
+  } catch (e) {
+    return res.status(500).json({ error: "could not read the stack", log: String(e?.shortMessage || e?.message || e).slice(-4000) });
+  }
+  const txHashes = recordForgeTxs(r.out, "deployCore");
+  res.json({ core: d.core, guardianSignals: d.guardianSignals, txHashes });
+});
+
+// ── 2b · deploy a mock token ──
+app.post("/api/deploy/token", async (req, res) => {
+  const { symbol = "TOK", decimals = 18 } = req.body || {};
+  const r = await runForge(["--sig", "deployToken(string,uint8)", String(symbol), String(decimals)], req);
+  if (r.code !== 0) return res.status(500).json({ error: "deployToken failed", log: (r.err || r.out).slice(-4000) });
+  const token = parseLabels(r.out).token;
+  if (!token) return res.status(500).json({ error: "could not parse token", log: r.out.slice(-4000) });
+  const entry = { address: token, symbol: String(symbol), decimals: Number(decimals) };
+  state.tokens.push(entry);
+  const txHashes = recordForgeTxs(r.out, "deployToken");
+  res.json({ token: entry, txHashes });
+});
+
+// ── 2c · create a market on the stack with chosen tokens, on the mainnet WETH/wstETH market's config ──
+app.post("/api/market/create", async (req, res) => {
   const p = req.body || {};
   const core = p.core || state.core;
-  if (!core) return res.status(400).json({ error: "no core; deploy core first" });
+  const protocol = state.protocol;
+  if (!core || !protocol) return res.status(400).json({ error: "no stack; deploy it first" });
+  if (!p.loanToken || !p.collateralToken) return res.status(400).json({ error: "loanToken and collateralToken required" });
 
-  // `cacheTimeout: -1` stops the provider serving a stale nonce to the next deploy in the sequence.
-  const provider = new ethers.JsonRpcProvider(p.rpc || anvil?.rpc || DEFAULT_RPC, undefined, { cacheTimeout: -1 });
-  const wallet = new ethers.NonceManager(new ethers.Wallet(p.privateKey || ANVIL_ACCOUNTS[0].key, provider));
-  const txHashes = [];
-  const deploy = async (file, name, args, label) => {
-    const d = await deployArtifact(wallet, file, name, args, label);
-    txHashes.push(d.hash);
-    return d.address;
-  };
-
+  const args = [
+    "--sig", "createMarket(address,address,address,address,address,uint256,uint256,uint256)",
+    protocol.factory, protocol.adaptiveCurveIrm, protocol.irmConfigFactory, p.loanToken, p.collateralToken,
+    String(p.oraclePrice ?? "2000000000000000000000000000000000000"),
+    String(p.lltv ?? "800000000000000000"),
+    String(p.supplyCap ?? "0"),
+  ];
+  const r = await runForge(args, req);
+  if (r.code !== 0) return res.status(500).json({ error: "createMarket failed", log: (r.err || r.out).slice(-4000) });
+  const d = parseLabels(r.out);
+  if (!d.vault || !d.marketId) return res.status(500).json({ error: "could not parse market", log: r.out.slice(-4000) });
+  let market;
   try {
-    const bundler = { core };
-
-    // The general adapter's constructor reads `stETH()` off the wstETH address, so a plain MockERC20
-    // cannot back it. Supply real ones, or let this deploy the Lido token trio the adapter expects.
-    if (p.wstEth) {
-      bundler.wstEth = p.wstEth;
-      bundler.stEth = await new ethers.Contract(p.wstEth, ["function stETH() view returns (address)"], provider)
-        .stETH();
-    } else {
-      bundler.stEth = await deploy("Mocks.sol", "MockStETH", [], "deployBundler:stETH");
-      bundler.wstEth = await deploy("Mocks.sol", "MockWstETH", [bundler.stEth], "deployBundler:wstETH");
-    }
-    bundler.weth = p.weth || (await deploy("Mocks.sol", "MockWETH", [], "deployBundler:WETH"));
-
-    bundler.bundler3 = await deploy("Bundler3.sol", "Bundler3", [], "deployBundler:Bundler3");
-    bundler.generalAdapter = await deploy(
-      "EthereumGeneralAdapter1.sol",
-      "EthereumGeneralAdapter1",
-      [bundler.bundler3, core, bundler.weth, bundler.wstEth],
-      "deployBundler:generalAdapter"
-    );
-    bundler.vaultAdapter = await deploy(
-      "LidoLendVaultAdapter.sol",
-      "LidoLendVaultAdapter",
-      [bundler.bundler3],
-      "deployBundler:vaultAdapter"
-    );
-
-    await registerToken(provider, bundler.weth, "WETH");
-    await registerToken(provider, bundler.stEth, "stETH");
-    await registerToken(provider, bundler.wstEth, "wstETH");
-
-    state.bundler = bundler;
-    res.json({ bundler, tokens: state.tokens, txHashes });
+    market = await marketOf(providerOf(req), core, d);
   } catch (e) {
-    res.status(500).json({ error: "deployBundler failed", log: String(e?.shortMessage || e?.message || e).slice(-4000) });
+    return res.status(500).json({ error: "could not read the market", log: String(e?.shortMessage || e?.message || e).slice(-4000) });
   }
+  state.markets.push(market);
+  const txHashes = recordForgeTxs(r.out, "createMarket");
+  res.json({ market, txHashes });
 });
 
 // ── run the headless activity runner (tools/run-scenario.js) against the current node, driven from the UI so the

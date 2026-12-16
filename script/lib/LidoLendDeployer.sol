@@ -24,7 +24,7 @@ import {SettlementConfig} from "../../src/types/SettlementTypes.sol";
 
 import {LidoLendPrimitives} from "./LidoLendPrimitives.sol";
 
-/// @notice One-shot live market deployment for devnet and scenario tests.
+/// @notice One-shot live market deployment for scenario tests.
 abstract contract LidoLendDeployer is LidoLendPrimitives {
     using MarketParamsLib for MarketParams;
 

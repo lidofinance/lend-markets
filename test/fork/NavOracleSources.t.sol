@@ -10,6 +10,7 @@ import {IOndoPriceGetter, UsdyNavOracle} from "../../src/oracle/UsdyNavOracle.so
 import {OssifiableProxy} from "../../src/proxy/OssifiableProxy.sol";
 
 import {TrailingAnchorOracleModel} from "../setup/TrailingAnchorOracleModel.sol";
+import {ForkNetworks} from "./helpers/ForkNetworks.sol";
 import {ForkStack} from "./helpers/ForkStack.sol";
 
 /// @dev The kind of a Centrifuge vault; 0 is an asynchronous vault.
@@ -38,6 +39,7 @@ contract NavOracleSourcesTest is ForkStack {
     address internal constant JAAA_USDC_VAULT = 0x4880799eE5200fC58DA299e965df644fBf46780B;
     address internal constant DEJTRSY_USDC_VAULT = 0x18Ab9fC0B2e4Fef9e0e03c8EC63BA287a3238257;
     address internal constant DEJAAA_USDC_VAULT = 0x4865BC9701fBD1207A7B50e2aF442C7DAf154c9c;
+    /// @dev Every source's age limit: NAVs post on business days only, and a source can skip several posts in a row.
     uint256 internal constant MAX_PRICE_AGE = 7 days;
 
     /// @dev Chainlink's NAVLink feeds, open to any caller.
@@ -54,9 +56,7 @@ contract NavOracleSourcesTest is ForkStack {
     address internal constant CHRONICLE_DEJAAA_ROUTER = 0x25563a9F085975CC6B86F66F3c010c24c12B3Ffa;
     /// @dev `Kisser_1`, an admin of each router, through which Chronicle whitelists a reader.
     address internal constant CHRONICLE_KISSER = 0x371A53bB4203Ad5D7e60e220BaC1876FF3Ddda5B;
-    /// @dev Above both providers' heartbeats: 27 hours for Chainlink's NAV feeds, a day for Chronicle's.
-    uint256 internal constant MAX_FEED_AGE = 2 days;
-    /// @dev How far a feed may be from the vault's price: a feed may trail a new NAV for up to a day.
+    /// @dev How far a feed may be from the vault's price: a feed may trail a new NAV by days.
     uint256 internal constant MAX_FEED_DEVIATION = 0.005e18;
 
     /// @dev A NAV with 18 decimals is between these values. A source with other decimals is far outside them.
@@ -65,9 +65,17 @@ contract NavOracleSourcesTest is ForkStack {
 
     address internal admin = makeAddr("admin");
 
+    /// @dev The sources are on mainnet: in a run of every market the suite runs once, on the mainnet WETH/wstETH
+    ///      target, and the run of a Hoodi market or of another recorded network (`FORK_RUN`) skips it.
     function setUp() public {
-        _selectSourceFork();
-        if (block.chainid != 1) vm.skip(true, "NavOracleSources: the sources are on mainnet");
+        _onlyOnWethWsteth();
+        string memory target = vm.envOr("FORK_DEPLOY_SCRIPT", DEFAULT_DEPLOY_SCRIPT);
+        string memory run = vm.envOr("FORK_RUN", string(""));
+        bool otherRun = bytes(run).length != 0 && keccak256(bytes(run)) != keccak256("mainnet");
+        if (otherRun || keccak256(bytes(ForkNetworks.networkOf(target))) != keccak256("mainnet")) {
+            vm.skip(true, "NavOracleSources: the sources are on mainnet");
+        }
+        _forkNetwork("mainnet");
     }
 
     /// @dev USDY has 18 decimals and USDC has 6, so the price is the Ondo value times 1e6.
@@ -135,7 +143,7 @@ contract NavOracleSourcesTest is ForkStack {
     }
 
     function _assertChronicleSeeds(address feed, address router, address share, address vault) internal {
-        ChainlinkOracle impl = new ChainlinkOracle(feed, MAX_FEED_AGE + _forkClockLead(), USDC, share);
+        ChainlinkOracle impl = new ChainlinkOracle(feed, MAX_PRICE_AGE + _forkClockLead(), USDC, share);
         address proxy = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
         try this.deployOracle(address(impl)) {
             revert("the proxy deployed before the whitelist");
@@ -158,7 +166,7 @@ contract NavOracleSourcesTest is ForkStack {
     /// @dev `reader` reads the feed for the expected value: a caller the feed answers.
     function _assertFeedSeeds(address feed, address share, address vault, address reader) internal {
         _assertSeedsFromFeed(
-            new ChainlinkOracle(feed, MAX_FEED_AGE + _forkClockLead(), USDC, share), share, vault, reader
+            new ChainlinkOracle(feed, MAX_PRICE_AGE + _forkClockLead(), USDC, share), share, vault, reader
         );
     }
 

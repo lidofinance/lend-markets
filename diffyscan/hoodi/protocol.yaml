@@ -1,0 +1,50 @@
+contracts:
+  "0x3d7f98a7aDa46DB97C100f09746bf3A0Ff4BE192": CircuitBreaker
+  "0x82Eb06AE9259e084ef0c2a8Ce2E02a6C8c260d44": LidoLend
+  "0x78d3262E82A35d290507bCF9B4834735DdA6b854": OssifiableProxy
+  "0x5B2BdE06288a5db7289C028Fd4C8C175B5E3985B": LidoLendOwner
+  "0xBcf75a605d09e3D31d1BCe9f5Fa3552C58271B28": IrmRouter
+  "0x88b624325385B3db69Db73A65DAdbaa15DE4406d": OssifiableProxy
+  "0xc249abf58AC31dDEB3C715d7B395119aeeF729d1": RiskStewardDashboard
+  "0x781f04920A82504B5AE13E02678dFc696eCca892": AdaptiveCurveIrm
+  "0xcE80DA265F3b982a0B85192697c87df516c9555f": IrmConfigFactory
+  "0x115C265127A60e32b8EBF235caE88289D4315156": LidoLendMarketController
+  "0x236a99c185C7F1edB1FfB0efD2AaD20050A20eD7": LidoLendERC4626
+  "0x57Fc097F8235Fd17343f66e1855AF2Ae96452553": GuardianSignals
+  "0x1ba98E8Cb00dC00a00E41E10cc17692917aEe896": LidoLendMarketFactory
+  "0xE626f019B04930fd0992A524FbE162695E99644D": MorphoExitBook
+  "0xc0DB4417ee3F4510fa60eabFEfC0227e5a1CF127": Erc4626ExitBook
+explorer_hostname: api.etherscan.io
+explorer_chain_id: 560048
+explorer_token_env_var: ETHERSCAN_EXPLORER_TOKEN
+rpc_url_env_var: REMOTE_RPC_URL
+github_repo:
+  url: https://github.com/lidofinance/lend-markets
+  commit: f756655d713d28ac69465515c405de2294420a5e
+  relative_root: ""
+dependencies:
+  lib/lend:
+    url: https://github.com/lidofinance/lend
+    commit: 422d589f9d098124249b54b55306884165833207
+    relative_root: ""
+  lib/lend-irm:
+    url: https://github.com/lidofinance/lend-irm
+    commit: 566d31f7dfdf83d07a6593f641f7474c263a7f89
+    relative_root: ""
+  lib/lend-irm/lib/lido-lend:
+    url: https://github.com/lidofinance/lend
+    commit: 422d589f9d098124249b54b55306884165833207
+    relative_root: ""
+  lib/circuit-breaker:
+    url: https://github.com/lidofinance/circuit-breaker
+    commit: b4b2fbc921b3191560a3fc62d502d4bb98ad99e1
+    relative_root: ""
+  lib/openzeppelin-contracts:
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts
+    commit: 5fd1781b1454fd1ef8e722282f86f9293cacf256
+    relative_root: ""
+  lib/openzeppelin-contracts-upgradeable:
+    url: https://github.com/OpenZeppelin/openzeppelin-contracts-upgradeable
+    commit: 7bf4727aacdbfaa0f36cbd664654d0c9e1dc52bf
+    relative_root: ""
+fail_on_bytecode_comparison_error: true
